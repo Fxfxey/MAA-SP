@@ -12,7 +12,15 @@ MAA-SP uses or builds upon the following open-source projects. We are grateful t
 
 ---
 
-## 2. silverpalace-auto
+## 2. MXU (MaaFramework Next UI)
+
+- **Repository**: <https://github.com/MaaXYZ/MXU>
+- **License**: GNU Affero General Public License v3.0 (AGPL-3.0)
+- **Usage**: Desktop GUI shell rendering MAA-SP's ProjectInterface v2 configuration (`interface.json`).
+
+---
+
+## 3. silverpalace-auto
 
 - **Repository**: <https://github.com/Gloaming02/silverpalace-auto>
 - **License**: MIT License

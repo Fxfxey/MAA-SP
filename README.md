@@ -1,6 +1,6 @@
 # MAA-SP
 
-基于 [MaaFramework](https://github.com/MaaXYZ/MaaFramework) 的《白银之城（SilverPalace）》PC 端自动化日常助手（开发中）。
+基于 [MaaFramework](https://github.com/MaaXYZ/MaaFramework) 与 [MXU](https://github.com/MaaXYZ/MXU) 的《白银之城（SilverPalace）》PC 端自动化日常助手（开发中）。
 
 ## 计划功能
 
@@ -26,8 +26,8 @@
 
 ## 开源协议与致谢
 
-- 本项目以 [MIT License](./LICENSE) 开源。
-- 自动化底座由 [MaaFramework](https://github.com/MaaXYZ/MaaFramework)（LGPL-3.0）驱动。
+- 本项目以 [GNU AGPL-3.0](./LICENSE) 开源。
+- 自动化底座由 [MaaFramework](https://github.com/MaaXYZ/MaaFramework)（LGPL-3.0）驱动，桌面端 UI 采用 [MXU](https://github.com/MaaXYZ/MXU)（AGPL-3.0）。
 - 竞秘打牌与咖啡工坊算法参考并重构自 [Gloaming02/silverpalace-auto](https://github.com/Gloaming02/silverpalace-auto)（MIT）。完整第三方许可声明见 [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md)。
 
 ## 免责声明
