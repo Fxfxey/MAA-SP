@@ -1,0 +1,51 @@
+{
+    "task": [
+        {
+            "name": "CloseGamePC",
+            "label": "$task.CloseGamePC.label",
+            "entry": "CloseGamePCEntry",
+            "description": "$task.CloseGamePC.description",
+            "group": [
+                "game_launch"
+            ],
+            "controller": [
+                "Win32-Front"
+            ],
+            "option": [
+                "CloseGamePCCloseLauncher"
+            ]
+        }
+    ],
+    "option": {
+        "CloseGamePCCloseLauncher": {
+            "type": "switch",
+            "controller": [
+                "Win32-Front"
+            ],
+            "label": "$option.CloseGamePCCloseLauncher.label",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "CloseGamePCEntry": {
+                            "attach": {
+                                "CloseLauncher": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "CloseGamePCEntry": {
+                            "attach": {
+                                "CloseLauncher": false
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "No"
+        }
+    }
+}

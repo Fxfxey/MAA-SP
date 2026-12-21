@@ -1,0 +1,16 @@
+{
+    "task": [
+        {
+            "name": "CityRoaming",
+            "label": "$task.CityRoaming.label",
+            "entry": "CityRoamingEntry",
+            "description": "$task.CityRoaming.description",
+            "group": [
+                "daily_rewards"
+            ],
+            "controller": [
+                "Win32-Front"
+            ]
+        }
+    ]
+}

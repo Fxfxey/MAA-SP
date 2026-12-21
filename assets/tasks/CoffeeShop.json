@@ -1,0 +1,61 @@
+{
+    "task": [
+        {
+            "name": "CoffeeShop",
+            "label": "$task.CoffeeShop.label",
+            "entry": "CoffeeShopEntry",
+            "description": "$task.CoffeeShop.description",
+            "group": [
+                "city_trends"
+            ],
+            "controller": [
+                "Win32-Front"
+            ],
+            "option": [
+                "CoffeeShopMode"
+            ]
+        }
+    ],
+    "option": {
+        "CoffeeShopMode": {
+            "type": "select",
+            "label": "$option.CoffeeShopMode.label",
+            "cases": [
+                {
+                    "name": "DailyFast",
+                    "label": "$option.CoffeeShopMode.cases.DailyFast.label",
+                    "pipeline_override": {
+                        "CoffeeShopEntry": {
+                            "attach": {
+                                "Mode": "fast"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "DailyClear",
+                    "label": "$option.CoffeeShopMode.cases.DailyClear.label",
+                    "pipeline_override": {
+                        "CoffeeShopEntry": {
+                            "attach": {
+                                "Mode": "daily"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "PeakLoop",
+                    "label": "$option.CoffeeShopMode.cases.PeakLoop.label",
+                    "pipeline_override": {
+                        "CoffeeShopEntry": {
+                            "attach": {
+                                "Mode": "peak"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "DailyFast"
+        }
+    }
+}

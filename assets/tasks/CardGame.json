@@ -1,0 +1,78 @@
+{
+    "task": [
+        {
+            "name": "CardGame",
+            "label": "$task.CardGame.label",
+            "entry": "CardGameEntry",
+            "description": "$task.CardGame.description",
+            "group": [
+                "city_trends"
+            ],
+            "controller": [
+                "Win32-Front"
+            ],
+            "option": [
+                "CardGameAutoClaim",
+                "CardGameStrategy"
+            ]
+        }
+    ],
+    "option": {
+        "CardGameAutoClaim": {
+            "type": "switch",
+            "label": "$option.CardGameAutoClaim.label",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "CardGameEntry": {
+                            "attach": {
+                                "AutoClaim": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "CardGameEntry": {
+                            "attach": {
+                                "AutoClaim": false
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "Yes"
+        },
+        "CardGameStrategy": {
+            "type": "select",
+            "label": "$option.CardGameStrategy.label",
+            "cases": [
+                {
+                    "name": "Standard",
+                    "label": "$option.CardGameStrategy.cases.Standard.label",
+                    "pipeline_override": {
+                        "CardGameEntry": {
+                            "attach": {
+                                "Strategy": "standard"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "KuratiFlush",
+                    "label": "$option.CardGameStrategy.cases.KuratiFlush.label",
+                    "pipeline_override": {
+                        "CardGameEntry": {
+                            "attach": {
+                                "Strategy": "kurati_flush"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "Standard"
+        }
+    }
+}

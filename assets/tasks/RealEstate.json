@@ -1,0 +1,16 @@
+{
+    "task": [
+        {
+            "name": "RealEstate",
+            "label": "$task.RealEstate.label",
+            "entry": "RealEstateEntry",
+            "description": "$task.RealEstate.description",
+            "group": [
+                "city_trends"
+            ],
+            "controller": [
+                "Win32-Front"
+            ]
+        }
+    ]
+}

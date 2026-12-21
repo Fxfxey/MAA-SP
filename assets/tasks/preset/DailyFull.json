@@ -1,0 +1,35 @@
+{
+    "preset": [
+        {
+            "name": "DailyFull",
+            "label": "$preset.DailyFull.label",
+            "description": "$preset.DailyFull.description",
+            "task": [
+                {
+                    "name": "RealEstate",
+                    "enabled": true
+                },
+                {
+                    "name": "CoffeeShop",
+                    "enabled": true
+                },
+                {
+                    "name": "CardGame",
+                    "enabled": false
+                },
+                {
+                    "name": "CityRoaming",
+                    "enabled": true
+                },
+                {
+                    "name": "DetectivePass",
+                    "enabled": true
+                },
+                {
+                    "name": "CloseGamePC",
+                    "enabled": true
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,55 @@
+{
+    "pretask": {
+        "controller": [
+            "Win32-Front"
+        ],
+        "exec": "uv",
+        "args": [
+            "run",
+            "python",
+            "-m",
+            "agent.main",
+            "--pretask",
+            "LaunchGamePC"
+        ],
+        "name": "LaunchGamePC",
+        "label": "$pretask.LaunchGamePC.label",
+        "description": "$pretask.LaunchGamePC.description",
+        "option": [
+            "LaunchGamePCMode",
+            "LaunchGamePCExePath"
+        ]
+    },
+    "option": {
+        "LaunchGamePCMode": {
+            "type": "select",
+            "label": "$option.LaunchGamePCMode.label",
+            "cases": [
+                {
+                    "name": "Launcher",
+                    "label": "$option.LaunchGamePCMode.cases.Launcher.label"
+                },
+                {
+                    "name": "DirectExe",
+                    "label": "$option.LaunchGamePCMode.cases.DirectExe.label"
+                }
+            ],
+            "default_case": "Launcher"
+        },
+        "LaunchGamePCExePath": {
+            "type": "input",
+            "label": "$option.LaunchGamePCExePath.label",
+            "inputs": [
+                {
+                    "name": "ExePath",
+                    "label": "$option.LaunchGamePCExePath.ExePath.label",
+                    "default": "",
+                    "input_type": "file",
+                    "pipeline_type": "string",
+                    "verify": "^\"?.+\\.[eE][xX][eE]\"?$",
+                    "pattern_msg": "$option.LaunchGamePCExePath.ExePath.pattern_msg"
+                }
+            ]
+        }
+    }
+}

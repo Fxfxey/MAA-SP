@@ -1,0 +1,12 @@
+{
+    "recognition": {
+        "type": "DirectHit",
+        "param": {}
+    },
+    "action": {
+        "type": "DoNothing",
+        "param": {}
+    },
+    "rate_limit": 500,
+    "timeout": 20000
+}

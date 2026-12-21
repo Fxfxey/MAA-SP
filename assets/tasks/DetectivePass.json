@@ -1,0 +1,16 @@
+{
+    "task": [
+        {
+            "name": "DetectivePass",
+            "label": "$task.DetectivePass.label",
+            "entry": "DetectivePassEntry",
+            "description": "$task.DetectivePass.description",
+            "group": [
+                "daily_rewards"
+            ],
+            "controller": [
+                "Win32-Front"
+            ]
+        }
+    ]
+}
