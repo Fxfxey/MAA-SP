@@ -1,0 +1,119 @@
+"""Unit tests for GameLifecycleManager using a deterministic fake backend."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+from agent.lifecycle.process_manager import GameLifecycleManager, LifecycleError
+from agent.lifecycle.window_filter import WindowCandidate
+
+
+class FakeProcessBackend:
+    """In-memory ProcessBackend for deterministic lifecycle unit tests."""
+
+    def __init__(
+        self,
+        window_snapshots: list[list[WindowCandidate]],
+        pids_by_name: dict[str, list[int]] | None = None,
+    ) -> None:
+        self._snapshots = window_snapshots
+        self._snapshot_idx = 0
+        self._pids_by_name = pids_by_name or {}
+        self.launched: list[Path] = []
+        self.closed_hwnds: list[int] = []
+        self.terminated_pids: list[int] = []
+        self._now = 0.0
+
+    def launch(self, exe_path: Path, args: Sequence[str] = ()) -> int:
+        self.launched.append(exe_path)
+        return 4242
+
+    def list_windows(self) -> list[WindowCandidate]:
+        idx = min(self._snapshot_idx, len(self._snapshots) - 1)
+        self._snapshot_idx += 1
+        return list(self._snapshots[idx])
+
+    def find_pids_by_name(self, process_name: str) -> list[int]:
+        return list(self._pids_by_name.get(process_name, []))
+
+    def request_close_window(self, hwnd: int) -> bool:
+        self.closed_hwnds.append(hwnd)
+        return True
+
+    def terminate_pid(self, pid: int) -> bool:
+        self.terminated_pids.append(pid)
+        return True
+
+    def sleep(self, seconds: float) -> None:
+        self._now += seconds
+
+    def monotonic(self) -> float:
+        return self._now
+
+
+def _game_win(hwnd: int = 100) -> WindowCandidate:
+    return WindowCandidate(hwnd=hwnd, title="SilverPalace", class_name="UnrealWindow", visible=True)
+
+
+def test_launch_reuses_existing_window() -> None:
+    backend = FakeProcessBackend([[_game_win(101)]])
+    manager = GameLifecycleManager(backend=backend)
+    result = manager.launch_and_wait(r"D:\Games\SilverPalace\launcher.exe")
+    assert result.launched_new_process is False
+    assert result.window.hwnd == 101
+    assert backend.launched == []
+
+
+def test_launch_waits_until_window_appears() -> None:
+    backend = FakeProcessBackend([[], [], [_game_win(202)]])
+    manager = GameLifecycleManager(backend=backend)
+    result = manager.launch_and_wait(
+        r"D:\Games\SilverPalace\launcher.exe",
+        timeout_sec=10.0,
+        poll_interval_sec=1.0,
+    )
+    assert result.launched_new_process is True
+    assert result.pid == 4242
+    assert result.window.hwnd == 202
+    assert len(backend.launched) == 1
+
+
+def test_launch_timeout_raises_lifecycle_error() -> None:
+    backend = FakeProcessBackend([[]])
+    manager = GameLifecycleManager(backend=backend)
+    with pytest.raises(LifecycleError, match="超时"):
+        manager.launch_and_wait(
+            r"D:\Games\SilverPalace\launcher.exe",
+            timeout_sec=2.0,
+            poll_interval_sec=1.0,
+        )
+
+
+def test_close_game_graceful_success() -> None:
+    backend = FakeProcessBackend([[_game_win(303)], []])
+    manager = GameLifecycleManager(backend=backend)
+    result = manager.close_game(graceful_timeout_sec=5.0)
+    assert result.graceful_closed is True
+    assert result.terminated_pids == ()
+    assert backend.closed_hwnds == [303]
+
+
+def test_close_game_falls_back_to_terminate_and_closes_launcher() -> None:
+    backend = FakeProcessBackend(
+        window_snapshots=[[_game_win(404)], [_game_win(404)], [_game_win(404)]],
+        pids_by_name={"SilverPalace.exe": [5001], "launcher.exe": [6001]},
+    )
+    manager = GameLifecycleManager(backend=backend)
+    result = manager.close_game(
+        close_launcher=True,
+        launcher_process_name="launcher.exe",
+        graceful_timeout_sec=1.0,
+        poll_interval_sec=0.5,
+    )
+    assert result.graceful_closed is False
+    assert result.terminated_pids == (5001,)
+    assert result.closed_launcher_pids == (6001,)
+    assert backend.terminated_pids == [5001, 6001]
