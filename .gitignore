@@ -1,0 +1,31 @@
+# Local-only internal docs (strictly never push to GitHub)
+AGENTS.md
+ROADMAP.md
+docs/
+
+# Reference / local binary artifacts (do not commit)
+MaaEnd/
+SilverPalace-*.exe
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# MaaFramework runtime / debug outputs
+debug/
+cache/
+logs/
+*.log
+config/
+install/
+dist/
+build/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/*.log
