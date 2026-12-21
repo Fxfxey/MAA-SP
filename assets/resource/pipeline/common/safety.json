@@ -1,0 +1,46 @@
+{
+    "SafetyFreeScheduleInsufficientCancel": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "空闲行程不足",
+                    "空闲行程补充"
+                ],
+                "roi": [
+                    280,
+                    150,
+                    720,
+                    280
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "__SafetyClickCancel"
+        ]
+    },
+    "__SafetyClickCancel": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "取消"
+                ],
+                "roi": [
+                    410,
+                    470,
+                    220,
+                    80
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        }
+    }
+}

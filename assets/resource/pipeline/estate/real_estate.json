@@ -1,7 +1,9 @@
 {
     "RealEstateEntry": {
         "next": [
+            "RealEstateAssistReportPopup",
             "RealEstateInPage",
+            "RealEstateInAssistOverview",
             "RealEstateOpenFromMenu",
             "[JumpBack]SceneEnterMenu"
         ]
@@ -18,6 +20,77 @@
                     340,
                     110,
                     90
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "RealEstateAssistReportPopup",
+            "RealEstateInPage"
+        ]
+    },
+    "RealEstateAssistReportPopup": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "协助报告"
+                ],
+                "roi": [
+                    520,
+                    125,
+                    240,
+                    65
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "RealEstateClickReportOneKeyAssist",
+            "RealEstateClickReportClose"
+        ]
+    },
+    "RealEstateClickReportOneKeyAssist": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键协助"
+                ],
+                "roi": [
+                    675,
+                    615,
+                    260,
+                    75
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "RealEstateInPage"
+        ]
+    },
+    "RealEstateClickReportClose": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "关闭"
+                ],
+                "roi": [
+                    345,
+                    615,
+                    260,
+                    75
                 ]
             }
         },
@@ -49,8 +122,9 @@
             "param": {}
         },
         "next": [
+            "RealEstateAssistReportPopup",
             "RealEstateClickClaimable",
-            "RealEstateDone"
+            "RealEstateConfirmClaimed"
         ]
     },
     "RealEstateClickClaimable": {
@@ -61,15 +135,152 @@
                     "当前可领取"
                 ],
                 "roi": [
-                    170,
-                    60,
-                    140,
-                    45
+                    160,
+                    55,
+                    160,
+                    50
                 ]
             }
         },
         "action": {
             "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "RealEstateConfirmClaimed"
+        ]
+    },
+    "RealEstateConfirmClaimed": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "可领取收益"
+                ],
+                "roi": [
+                    115,
+                    55,
+                    215,
+                    45
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "RealEstateAfterClaim"
+        ]
+    },
+    "RealEstateAfterClaim": {
+        "next": [
+            "RealEstateCheckAssistBadge"
+        ]
+    },
+    "RealEstateCheckAssistBadge": {
+        "next": [
+            "RealEstateBadgeUnassigned",
+            "RealEstateDone"
+        ]
+    },
+    "RealEstateBadgeUnassigned": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "0/"
+                ],
+                "roi": [
+                    1185,
+                    105,
+                    85,
+                    50
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1195,
+                    85,
+                    65,
+                    55
+                ]
+            }
+        },
+        "next": [
+            "RealEstateInAssistOverview"
+        ]
+    },
+    "RealEstateInAssistOverview": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "协助总览"
+                ],
+                "roi": [
+                    45,
+                    30,
+                    150,
+                    50
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "RealEstateAssistFull",
+            "RealEstateOverviewOneKeyAssist",
+            "RealEstateDone"
+        ]
+    },
+    "RealEstateOverviewOneKeyAssist": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键协助",
+                    "一键选择",
+                    "一键派遣"
+                ],
+                "roi": [
+                    800,
+                    540,
+                    460,
+                    160
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "RealEstateAssistFull"
+        ]
+    },
+    "RealEstateAssistFull": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "已达到协助上限"
+                ],
+                "roi": [
+                    1040,
+                    75,
+                    220,
+                    45
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
             "param": {}
         },
         "next": [

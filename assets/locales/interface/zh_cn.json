@@ -39,7 +39,8 @@
     "option.CoffeeShopMode.cases.DailyClear.label": "日常营业（清理零星未通关）",
     "option.CoffeeShopMode.cases.PeakLoop.label": "峰值营业（循环做满领奖）",
     "task.RealEstate.label": "地产领取",
-    "task.RealEstate.description": "进入城市动向自动收取地产收益。",
+    "task.RealEstate.description": "进入城市动向自动收取地产收益，并可选自动处理地产协助报告与一键协助。",
+    "option.RealEstateAutoAssist.label": "自动配置地产协助（一键协助）",
     "preset.DailyFull.label": "一键日常",
     "preset.DailyFull.description": "按推荐顺序执行：打开游戏 → 地产领取 → 咖啡工坊 → 城中漫游 → 侦探行令 → 关闭游戏。"
 }

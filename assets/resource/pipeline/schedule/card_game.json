@@ -1,0 +1,156 @@
+{
+    "CardGameEntry": {
+        "next": [
+            "CardGameInMain",
+            "CardGameMapFastTravel",
+            "CardGamePressInteractF",
+            "CardGameOpenFromUniversalAffairs",
+            "[JumpBack]CityTrendsEnterUniversalAffairs"
+        ]
+    },
+    "CardGameOpenFromUniversalAffairs": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "红藤秘弈"
+                ],
+                "roi": [
+                    445,
+                    480,
+                    165,
+                    70
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "CardGameMapFastTravel"
+        ]
+    },
+    "CardGameMapFastTravel": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "快速移动"
+                ],
+                "roi": [
+                    920,
+                    625,
+                    325,
+                    65
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "CardGamePressInteractF",
+            "CardGameWaitOverworld"
+        ]
+    },
+    "CardGameWaitOverworld": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "功能轮盘"
+                ],
+                "roi": [
+                    1130,
+                    665,
+                    135,
+                    45
+                ]
+            }
+        },
+        "action": {
+            "type": "LongPressKey",
+            "param": {
+                "key": 87,
+                "duration": 1300
+            }
+        },
+        "next": [
+            "CardGamePressInteractF",
+            "CardGameInMain"
+        ]
+    },
+    "CardGamePressInteractF": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "common/interact_f.png"
+                ],
+                "roi": [
+                    580,
+                    320,
+                    100,
+                    90
+                ],
+                "threshold": 0.75
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": {
+                "key": [
+                    70
+                ]
+            }
+        },
+        "next": [
+            "CardGameInMain"
+        ]
+    },
+    "CardGameInMain": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "挑战"
+                ],
+                "roi": [
+                    980,
+                    585,
+                    260,
+                    80
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "CardGameInvokeAgent"
+        ]
+    },
+    "CardGameInvokeAgent": {
+        "recognition": {
+            "type": "DirectHit",
+            "param": {}
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CardGameRunLoop"
+            }
+        },
+        "next": [
+            "CardGameExit"
+        ]
+    },
+    "CardGameExit": {
+        "next": [
+            "CommonClickCloseButton"
+        ]
+    }
+}

@@ -98,57 +98,5 @@
             "type": "DoNothing",
             "param": {}
         }
-    },
-    "CoffeeShopEntry": {
-        "next": [
-            "CoffeeShopOpenFromUniversalAffairs",
-            "[JumpBack]CityTrendsEnterUniversalAffairs"
-        ]
-    },
-    "CoffeeShopOpenFromUniversalAffairs": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "expected": [
-                    "咖啡工坊"
-                ],
-                "roi": [
-                    50,
-                    490,
-                    150,
-                    60
-                ]
-            }
-        },
-        "action": {
-            "type": "Click",
-            "param": {}
-        }
-    },
-    "CardGameEntry": {
-        "next": [
-            "CardGameOpenFromUniversalAffairs",
-            "[JumpBack]CityTrendsEnterUniversalAffairs"
-        ]
-    },
-    "CardGameOpenFromUniversalAffairs": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "expected": [
-                    "红藤秘弈"
-                ],
-                "roi": [
-                    450,
-                    490,
-                    150,
-                    60
-                ]
-            }
-        },
-        "action": {
-            "type": "Click",
-            "param": {}
-        }
     }
 }

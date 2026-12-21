@@ -1,0 +1,14 @@
+{
+    "CloseGamePCEntry": {
+        "recognition": {
+            "type": "DirectHit",
+            "param": {}
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "CloseGamePCAction"
+            }
+        }
+    }
+}
