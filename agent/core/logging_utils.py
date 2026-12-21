@@ -14,6 +14,10 @@ _REDACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         r"\1\2[REDACTED]",
     ),
     (
+        re.compile(r"(?i)\bUID\s*[:：=]?\s*[A-Za-z0-9_-]{4,}"),
+        "UID:[REDACTED]",
+    ),
+    (
         re.compile(r"(?i)([A-Za-z]:[\\/]Users[\\/])([^\\/\s]+)"),
         r"\1<USER>",
     ),
