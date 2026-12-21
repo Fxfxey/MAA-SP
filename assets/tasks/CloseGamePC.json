@@ -12,11 +12,44 @@
                 "Win32-Front"
             ],
             "option": [
+                "CloseGamePCServer",
                 "CloseGamePCCloseLauncher"
             ]
         }
     ],
     "option": {
+        "CloseGamePCServer": {
+            "type": "select",
+            "controller": [
+                "Win32-Front"
+            ],
+            "label": "$option.CloseGamePCServer.label",
+            "cases": [
+                {
+                    "name": "CN",
+                    "label": "$option.Server.cases.CN.label",
+                    "pipeline_override": {
+                        "CloseGamePCEntry": {
+                            "attach": {
+                                "Server": "CN"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Global",
+                    "label": "$option.Server.cases.Global.label",
+                    "pipeline_override": {
+                        "CloseGamePCEntry": {
+                            "attach": {
+                                "Server": "Global"
+                            }
+                        }
+                    }
+                }
+            ],
+            "default_case": "CN"
+        },
         "CloseGamePCCloseLauncher": {
             "type": "switch",
             "controller": [

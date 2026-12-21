@@ -16,11 +16,32 @@
         "label": "$pretask.LaunchGamePC.label",
         "description": "$pretask.LaunchGamePC.description",
         "option": [
-            "LaunchGamePCMode",
-            "LaunchGamePCExePath"
+            "LaunchGamePCServer",
+            "LaunchGamePCMode"
         ]
     },
     "option": {
+        "LaunchGamePCServer": {
+            "type": "select",
+            "label": "$option.LaunchGamePCServer.label",
+            "cases": [
+                {
+                    "name": "CN",
+                    "label": "$option.Server.cases.CN.label",
+                    "option": [
+                        "LaunchGamePCCNExePath"
+                    ]
+                },
+                {
+                    "name": "Global",
+                    "label": "$option.Server.cases.Global.label",
+                    "option": [
+                        "LaunchGamePCGlobalExePath"
+                    ]
+                }
+            ],
+            "default_case": "CN"
+        },
         "LaunchGamePCMode": {
             "type": "select",
             "label": "$option.LaunchGamePCMode.label",
@@ -36,9 +57,24 @@
             ],
             "default_case": "Launcher"
         },
-        "LaunchGamePCExePath": {
+        "LaunchGamePCCNExePath": {
             "type": "input",
-            "label": "$option.LaunchGamePCExePath.label",
+            "label": "$option.LaunchGamePCCNExePath.label",
+            "inputs": [
+                {
+                    "name": "ExePath",
+                    "label": "$option.LaunchGamePCExePath.ExePath.label",
+                    "default": "",
+                    "input_type": "file",
+                    "pipeline_type": "string",
+                    "verify": "^\"?.+\\.[eE][xX][eE]\"?$",
+                    "pattern_msg": "$option.LaunchGamePCExePath.ExePath.pattern_msg"
+                }
+            ]
+        },
+        "LaunchGamePCGlobalExePath": {
+            "type": "input",
+            "label": "$option.LaunchGamePCGlobalExePath.label",
             "inputs": [
                 {
                     "name": "ExePath",

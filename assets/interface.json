@@ -28,6 +28,14 @@
             "path": [
                 "./resource"
             ]
+        },
+        {
+            "name": "Global",
+            "label": "$resource.Global.label",
+            "path": [
+                "./resource",
+                "./resource_global"
+            ]
         }
     ],
     "agent": [
