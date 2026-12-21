@@ -118,15 +118,33 @@ def validate_repo(root: Path = REPO_ROOT) -> list[str]:
             errors.append(str(exc))
 
     pipeline_dir = root / "assets" / "resource" / "pipeline"
+    image_dir = root / "assets" / "resource" / "image"
     if pipeline_dir.exists():
         for json_file in sorted(pipeline_dir.rglob("*.json")):
             try:
-                _load_json(json_file, root)
+                pipeline_data = _load_json(json_file, root)
             except ValueError as exc:
                 errors.append(str(exc))
+                continue
+            if not isinstance(pipeline_data, dict):
+                errors.append(f"Pipeline 文件必须为 JSON 对象: {json_file.relative_to(root)}")
+                continue
+            for node_name, node_body in pipeline_data.items():
+                if not isinstance(node_body, dict):
+                    continue
+                rec = node_body.get("recognition", {})
+                if isinstance(rec, dict) and isinstance(rec.get("param"), dict):
+                    templates = rec["param"].get("template", [])
+                    if isinstance(templates, str):
+                        templates = [templates]
+                    for tpl in templates:
+                        tpl_path = image_dir / tpl
+                        if not tpl_path.exists():
+                            errors.append(
+                                f"节点 {node_name} 引用的模板图不存在: assets/resource/image/{tpl}"
+                            )
 
     # 7. Ensure no '_' prefixed directories under assets/resource/image/
-    image_dir = root / "assets" / "resource" / "image"
     if image_dir.exists():
         for sub in image_dir.rglob("*"):
             if sub.is_dir() and sub.name.startswith("_"):

@@ -1,0 +1,84 @@
+{
+    "RealEstateEntry": {
+        "next": [
+            "RealEstateInPage",
+            "RealEstateOpenFromMenu",
+            "[JumpBack]SceneEnterMenu"
+        ]
+    },
+    "RealEstateOpenFromMenu": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "地产"
+                ],
+                "roi": [
+                    850,
+                    340,
+                    110,
+                    90
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "RealEstateInPage"
+        ]
+    },
+    "RealEstateInPage": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "城市地产"
+                ],
+                "roi": [
+                    50,
+                    15,
+                    140,
+                    50
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "RealEstateClickClaimable",
+            "RealEstateDone"
+        ]
+    },
+    "RealEstateClickClaimable": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "当前可领取"
+                ],
+                "roi": [
+                    170,
+                    60,
+                    140,
+                    45
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "RealEstateDone"
+        ]
+    },
+    "RealEstateDone": {
+        "next": [
+            "CommonClickHomeButton"
+        ]
+    }
+}

@@ -1,0 +1,181 @@
+{
+    "DetectivePassEntry": {
+        "next": [
+            "DetectivePassInRecord",
+            "DetectivePassInChronicle",
+            "DetectivePassOpenFromMenu",
+            "[JumpBack]SceneEnterMenu"
+        ]
+    },
+    "DetectivePassOpenFromMenu": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "侦探行令"
+                ],
+                "roi": [
+                    925,
+                    255,
+                    110,
+                    95
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "DetectivePassInRecord",
+            "DetectivePassInChronicle"
+        ]
+    },
+    "DetectivePassInRecord": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "行录"
+                ],
+                "roi": [
+                    50,
+                    35,
+                    110,
+                    40
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "DetectivePassSwitchToChronicle"
+        ]
+    },
+    "DetectivePassSwitchToChronicle": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "pass/tab_chronicle.png"
+                ],
+                "roi": [
+                    560,
+                    15,
+                    70,
+                    55
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "DetectivePassInChronicle"
+        ]
+    },
+    "DetectivePassInChronicle": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "纪事"
+                ],
+                "roi": [
+                    50,
+                    35,
+                    110,
+                    40
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "DetectivePassClaimChronicle",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassClaimChronicle": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键领取",
+                    "领取"
+                ],
+                "roi": [
+                    1020,
+                    240,
+                    220,
+                    380
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "DetectivePassClaimChronicle",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassSwitchToRecord": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "pass/tab_record.png"
+                ],
+                "roi": [
+                    500,
+                    15,
+                    70,
+                    55
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "DetectivePassClaimRecord",
+            "DetectivePassDone"
+        ]
+    },
+    "DetectivePassClaimRecord": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键领取"
+                ],
+                "roi": [
+                    920,
+                    610,
+                    320,
+                    90
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "DetectivePassDone"
+        ]
+    },
+    "DetectivePassDone": {
+        "next": [
+            "CommonClickHomeButton"
+        ]
+    }
+}

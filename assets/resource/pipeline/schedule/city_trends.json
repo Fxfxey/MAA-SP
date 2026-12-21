@@ -1,0 +1,154 @@
+{
+    "SceneEnterCityTrends": {
+        "next": [
+            "SceneInCityTrends",
+            "__SceneOpenCityTrendsFromMenu",
+            "[JumpBack]SceneEnterMenu"
+        ]
+    },
+    "__SceneOpenCityTrendsFromMenu": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "城中动向"
+                ],
+                "roi": [
+                    180,
+                    340,
+                    165,
+                    95
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "SceneInCityTrends"
+        ]
+    },
+    "SceneInCityTrends": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "城中动向"
+                ],
+                "roi": [
+                    50,
+                    15,
+                    130,
+                    50
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        }
+    },
+    "CityTrendsEnterUniversalAffairs": {
+        "next": [
+            "CityTrendsInUniversalAffairs",
+            "__CityTrendsClickUniversalAffairs",
+            "[JumpBack]SceneEnterCityTrends"
+        ]
+    },
+    "__CityTrendsClickUniversalAffairs": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "万能事务"
+                ],
+                "roi": [
+                    540,
+                    240,
+                    200,
+                    65
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "CityTrendsInUniversalAffairs"
+        ]
+    },
+    "CityTrendsInUniversalAffairs": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "万能事务"
+                ],
+                "roi": [
+                    50,
+                    35,
+                    130,
+                    45
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        }
+    },
+    "CoffeeShopEntry": {
+        "next": [
+            "CoffeeShopOpenFromUniversalAffairs",
+            "[JumpBack]CityTrendsEnterUniversalAffairs"
+        ]
+    },
+    "CoffeeShopOpenFromUniversalAffairs": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "咖啡工坊"
+                ],
+                "roi": [
+                    50,
+                    490,
+                    150,
+                    60
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        }
+    },
+    "CardGameEntry": {
+        "next": [
+            "CardGameOpenFromUniversalAffairs",
+            "[JumpBack]CityTrendsEnterUniversalAffairs"
+        ]
+    },
+    "CardGameOpenFromUniversalAffairs": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "红藤秘弈"
+                ],
+                "roi": [
+                    450,
+                    490,
+                    150,
+                    60
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        }
+    }
+}

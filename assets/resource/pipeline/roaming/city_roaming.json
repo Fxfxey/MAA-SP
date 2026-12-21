@@ -1,0 +1,60 @@
+{
+    "CityRoamingEntry": {
+        "next": [
+            "CityRoamingInPage",
+            "CityRoamingOpenFromMenu",
+            "[JumpBack]SceneEnterMenu"
+        ]
+    },
+    "CityRoamingOpenFromMenu": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "待办事项"
+                ],
+                "roi": [
+                    325,
+                    255,
+                    100,
+                    95
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "CityRoamingInPage"
+        ]
+    },
+    "CityRoamingInPage": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "城中漫游"
+                ],
+                "roi": [
+                    50,
+                    35,
+                    130,
+                    45
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "CityRoamingDone"
+        ]
+    },
+    "CityRoamingDone": {
+        "next": [
+            "CommonClickHomeButton"
+        ]
+    }
+}
