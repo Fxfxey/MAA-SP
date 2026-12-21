@@ -1,12 +1,15 @@
-"""Unit tests for GameLifecycleManager using a deterministic fake backend."""
+"""Unit tests for GameLifecycleManager and CloseGamePCAction."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
+from agent.lifecycle.actions import CloseGamePCAction
 from agent.lifecycle.process_manager import GameLifecycleManager, LifecycleError
 from agent.lifecycle.window_filter import WindowCandidate
 
@@ -54,12 +57,12 @@ class FakeProcessBackend:
         return self._now
 
 
-def _game_win(hwnd: int = 100) -> WindowCandidate:
-    return WindowCandidate(hwnd=hwnd, title="SilverPalace", class_name="UnrealWindow", visible=True)
+def _game_win(hwnd: int = 100, title: str = "SilverPalace") -> WindowCandidate:
+    return WindowCandidate(hwnd=hwnd, title=title, class_name="UnrealWindow", visible=True)
 
 
 def test_launch_reuses_existing_window() -> None:
-    backend = FakeProcessBackend([[_game_win(101)]])
+    backend = FakeProcessBackend([[_game_win(101, title="Silver Palace")]])
     manager = GameLifecycleManager(backend=backend)
     result = manager.launch_and_wait(r"D:\Games\SilverPalace\launcher.exe")
     assert result.launched_new_process is False
@@ -68,7 +71,7 @@ def test_launch_reuses_existing_window() -> None:
 
 
 def test_launch_waits_until_window_appears() -> None:
-    backend = FakeProcessBackend([[], [], [_game_win(202)]])
+    backend = FakeProcessBackend([[], [], [_game_win(202, title="白银之城")]])
     manager = GameLifecycleManager(backend=backend)
     result = manager.launch_and_wait(
         r"D:\Games\SilverPalace\launcher.exe",
@@ -120,3 +123,57 @@ def test_close_game_falls_back_to_terminate_and_closes_launcher() -> None:
     assert result.terminated_pids == (5001,)
     assert result.closed_launcher_pids == (6001,)
     assert backend.terminated_pids == [5001, 6001]
+
+
+class _FakeContext:
+    def __init__(self, nodes: dict[str, dict[str, Any]]) -> None:
+        self._nodes = nodes
+
+    def get_node_data(self, name: str) -> dict[str, Any] | None:
+        return self._nodes.get(name)
+
+
+def test_close_game_action_reads_node_attach_and_closes_cn_launcher() -> None:
+    backend = FakeProcessBackend(
+        window_snapshots=[[_game_win(707, title="Silver Palace")], []],
+        pids_by_name={"SilverPalaceLauncherCN.exe": [8801]},
+    )
+    action = CloseGamePCAction(manager_factory=lambda: GameLifecycleManager(backend=backend))
+    ctx = _FakeContext({"CloseGamePCEntry": {"attach": {"Server": "CN", "CloseLauncher": True}}})
+    argv = SimpleNamespace(node_name="CloseGamePCEntry", custom_action_param="{}")
+
+    res = action.run(ctx, argv)  # type: ignore[arg-type]
+    assert res.success is True
+    assert backend.closed_hwnds == [707]
+    assert backend.terminated_pids == [8801]
+
+
+def test_close_game_action_reads_custom_action_param_for_global() -> None:
+    backend = FakeProcessBackend(
+        window_snapshots=[[_game_win(909)], []],
+        pids_by_name={"SilverPalaceLauncherGlobal.exe": [9901]},
+    )
+    action = CloseGamePCAction(manager_factory=lambda: GameLifecycleManager(backend=backend))
+    ctx = _FakeContext({})
+    argv = SimpleNamespace(
+        node_name="CloseGamePCEntry",
+        custom_action_param='{"Server": "Global", "CloseLauncher": true}',
+    )
+
+    res = action.run(ctx, argv)  # type: ignore[arg-type]
+    assert res.success is True
+    assert backend.closed_hwnds == [909]
+    assert backend.terminated_pids == [9901]
+
+
+def test_close_game_action_rejects_invalid_server() -> None:
+    backend = FakeProcessBackend([[]])
+    action = CloseGamePCAction(manager_factory=lambda: GameLifecycleManager(backend=backend))
+    ctx = _FakeContext({})
+    argv = SimpleNamespace(
+        node_name="CloseGamePCEntry",
+        custom_action_param='{"Server": "Mars"}',
+    )
+
+    res = action.run(ctx, argv)  # type: ignore[arg-type]
+    assert res.success is False

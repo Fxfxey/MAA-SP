@@ -6,6 +6,8 @@
         "exec": "uv",
         "args": [
             "run",
+            "--project",
+            "..",
             "python",
             "-m",
             "agent.main",

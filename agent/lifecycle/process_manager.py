@@ -13,7 +13,7 @@ from typing import Protocol
 
 from agent.core.logging_utils import create_logger
 from agent.lifecycle.window_filter import (
-    GAME_WINDOW_TITLE,
+    GAME_WINDOW_TITLES,
     WindowCandidate,
     select_game_window,
     validate_executable_path,
@@ -190,7 +190,7 @@ class GameLifecycleManager:
         self,
         raw_exe_path: str,
         *,
-        expected_title: str = GAME_WINDOW_TITLE,
+        expected_title: str | Sequence[str] = GAME_WINDOW_TITLES,
         expected_class: str | None = None,
         timeout_sec: float = 60.0,
         poll_interval_sec: float = 1.0,
@@ -220,9 +220,12 @@ class GameLifecycleManager:
                 self._logger.info("游戏窗口已就绪 (HWND=%d)。", matched.hwnd)
                 return LaunchResult(window=matched, launched_new_process=True, pid=pid)
             if self._backend.monotonic() >= deadline:
-                raise LifecycleError(
-                    f"等待游戏窗口 '{expected_title}' 就绪超时 ({timeout_sec:.0f}s)"
+                title_desc = (
+                    expected_title
+                    if isinstance(expected_title, str)
+                    else " / ".join(expected_title)
                 )
+                raise LifecycleError(f"等待游戏窗口 '{title_desc}' 就绪超时 ({timeout_sec:.0f}s)")
             self._backend.sleep(poll_interval_sec)
 
     def close_game(
@@ -231,7 +234,7 @@ class GameLifecycleManager:
         game_process_name: str = "SilverPalaceClient-Win64-Shipping.exe",
         launcher_process_name: str | None = None,
         close_launcher: bool = False,
-        expected_title: str = GAME_WINDOW_TITLE,
+        expected_title: str | Sequence[str] = GAME_WINDOW_TITLES,
         expected_class: str | None = None,
         graceful_timeout_sec: float = 8.0,
         poll_interval_sec: float = 0.5,

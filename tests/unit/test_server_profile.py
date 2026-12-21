@@ -1,4 +1,4 @@
-"""Unit tests for multi-server profile management (CN / Global)."""
+"""Unit tests for multi-server profile management (CN / Global) and auto-discovery."""
 
 from __future__ import annotations
 
@@ -7,8 +7,10 @@ from pathlib import Path
 import pytest
 
 from agent.lifecycle.server_profile import (
+    DEFAULT_PROFILES,
     ServerConfigStore,
     ServerRegion,
+    discover_server_executables,
     parse_server_region,
 )
 
@@ -31,6 +33,75 @@ def test_parse_server_region_valid(raw: str, expected: ServerRegion) -> None:
 def test_parse_server_region_rejects_unknown() -> None:
     with pytest.raises(ValueError, match="不支持的服务器标识"):
         parse_server_region("JP")
+
+
+def test_default_profiles_match_probed_cn_and_global_clients() -> None:
+    cn = DEFAULT_PROFILES[ServerRegion.CN]
+    global_profile = DEFAULT_PROFILES[ServerRegion.GLOBAL]
+
+    assert cn.window_class == "UnrealWindow"
+    assert global_profile.window_class == "UnrealWindow"
+    assert cn.game_process_name == "SilverPalaceClient-Win64-Shipping.exe"
+    assert global_profile.game_process_name == "SilverPalaceClient-Win64-Shipping.exe"
+    assert cn.launcher_process_name == "SilverPalaceLauncherCN.exe"
+    assert global_profile.launcher_process_name == "SilverPalaceLauncherGlobal.exe"
+
+
+def test_discover_server_executables_cn_and_global(tmp_path: Path) -> None:
+    cn_root = tmp_path / "SilverPalaceLauncherCN"
+    (cn_root / "Silver Palace").mkdir(parents=True)
+    cn_launcher = cn_root / "Launcher.exe"
+    cn_direct = cn_root / "Silver Palace" / "SilverPalaceClient.exe"
+    cn_launcher.write_bytes(b"MZ")
+    cn_direct.write_bytes(b"MZ")
+
+    global_root = tmp_path / "SilverPalaceLauncherGlobal"
+    (global_root / "Silver Palace" / "SilverPalace" / "Binaries" / "Win64").mkdir(parents=True)
+    global_launcher = global_root / "SilverPalaceLauncherGlobal.exe"
+    global_shipping = (
+        global_root
+        / "Silver Palace"
+        / "SilverPalace"
+        / "Binaries"
+        / "Win64"
+        / "SilverPalaceClient-Win64-Shipping.exe"
+    )
+    global_launcher.write_bytes(b"MZ")
+    global_shipping.write_bytes(b"MZ")
+
+    cn_found = discover_server_executables(
+        ServerRegion.CN,
+        extra_roots=[tmp_path],
+        include_default_roots=False,
+    )
+    assert cn_found == {"launcher": cn_launcher, "direct_exe": cn_direct}
+
+    global_found = discover_server_executables(
+        ServerRegion.GLOBAL,
+        extra_roots=[tmp_path],
+        include_default_roots=False,
+    )
+    assert global_found == {"launcher": global_launcher, "direct_exe": global_shipping}
+
+
+def test_discover_server_executables_accepts_direct_server_dir_and_empty(tmp_path: Path) -> None:
+    empty = discover_server_executables(
+        ServerRegion.CN,
+        extra_roots=[tmp_path],
+        include_default_roots=False,
+    )
+    assert empty == {}
+
+    direct_dir = tmp_path / "custom_install"
+    direct_dir.mkdir()
+    launcher = direct_dir / "Launcher.exe"
+    launcher.write_bytes(b"MZ")
+    found = discover_server_executables(
+        ServerRegion.CN,
+        extra_roots=[direct_dir],
+        include_default_roots=False,
+    )
+    assert found == {"launcher": launcher}
 
 
 def test_server_config_store_switch_and_independent_paths(tmp_path: Path) -> None:

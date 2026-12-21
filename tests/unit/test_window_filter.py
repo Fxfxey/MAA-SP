@@ -25,6 +25,32 @@ def test_select_game_window_skips_explorer_and_hidden() -> None:
     assert matched.hwnd == 4
 
 
+@pytest.mark.parametrize(
+    "title", ["SilverPalace", "Silver Palace", "  Silver Palace  ", "白银之城"]
+)
+def test_select_game_window_matches_all_default_titles_and_skips_explorer(title: str) -> None:
+    candidates = [
+        WindowCandidate(hwnd=11, title=title, class_name="ExploreWClass", visible=True),
+        WindowCandidate(hwnd=12, title=title, class_name="UnrealWindow", visible=True),
+    ]
+    matched = select_game_window(candidates, expected_class="UnrealWindow")
+    assert matched is not None
+    assert matched.hwnd == 12
+
+
+def test_select_game_window_accepts_str_or_sequence_expected_title() -> None:
+    candidates = [
+        WindowCandidate(hwnd=20, title="Silver Palace", class_name="UnrealWindow", visible=True),
+        WindowCandidate(hwnd=21, title="白银之城", class_name="UnrealWindow", visible=True),
+    ]
+    assert select_game_window(candidates, expected_title="白银之城") == candidates[1]
+    assert (
+        select_game_window(candidates, expected_title=("SilverPalace", "白银之城"))
+        == (candidates[1])
+    )
+    assert select_game_window(candidates, expected_title="NonExistent") is None
+
+
 def test_select_game_window_respects_expected_class() -> None:
     candidates = [
         WindowCandidate(hwnd=10, title="SilverPalace", class_name="UnityWndClass", visible=True),

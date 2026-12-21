@@ -34,6 +34,86 @@ def _collect_i18n_keys(node: Any, found: set[str]) -> None:
         found.add(node[1:])
 
 
+def _collect_pipeline_nodes_and_check_templates(
+    root: Path,
+    pipeline_dir: Path,
+    image_dir: Path,
+    errors: list[str],
+) -> set[str]:
+    defined_nodes: set[str] = set()
+    if not pipeline_dir.exists():
+        return defined_nodes
+
+    for json_file in sorted(pipeline_dir.rglob("*.json")):
+        try:
+            pipeline_data = _load_json(json_file, root)
+        except ValueError as exc:
+            errors.append(str(exc))
+            continue
+        if not isinstance(pipeline_data, dict):
+            errors.append(f"Pipeline 文件必须为 JSON 对象: {json_file.relative_to(root)}")
+            continue
+        for node_name, node_body in pipeline_data.items():
+            defined_nodes.add(node_name)
+            if not isinstance(node_body, dict):
+                continue
+            rec = node_body.get("recognition", {})
+            if isinstance(rec, dict) and isinstance(rec.get("param"), dict):
+                templates = rec["param"].get("template", [])
+                if isinstance(templates, str):
+                    templates = [templates]
+                for tpl in templates:
+                    tpl_path = image_dir / tpl
+                    if not tpl_path.exists():
+                        errors.append(
+                            f"节点 {node_name} 引用的模板图不存在: assets/resource/image/{tpl}"
+                        )
+    return defined_nodes
+
+
+def _validate_task_entries(
+    root: Path,
+    interface_data: dict[str, Any],
+    defined_nodes: set[str],
+    parsed_task_files: dict[Path, Any],
+    errors: list[str],
+) -> None:
+    def _check_tasks_list(tasks: Any, source_label: str) -> None:
+        if not isinstance(tasks, list):
+            return
+        for item in tasks:
+            if not isinstance(item, dict):
+                continue
+            task_name = str(item.get("name", "<unnamed>"))
+            entry = item.get("entry")
+            if not isinstance(entry, str) or not entry.strip():
+                errors.append(f"任务 {task_name} ({source_label}) 缺少有效的 entry 字段")
+                continue
+            if entry not in defined_nodes:
+                errors.append(
+                    f"任务 {task_name} ({source_label}) 引用的入口节点不存在于 Pipeline 中: {entry}"
+                )
+
+    _check_tasks_list(interface_data.get("task"), "assets/interface.json")
+
+    tasks_dir = root / "assets" / "tasks"
+    if not tasks_dir.exists():
+        return
+
+    for task_file in sorted(tasks_dir.rglob("*.json")):
+        rel_label = str(task_file.relative_to(root)).replace("\\", "/")
+        if task_file in parsed_task_files:
+            task_data = parsed_task_files[task_file]
+        else:
+            try:
+                task_data = _load_json(task_file, root)
+            except ValueError as exc:
+                errors.append(str(exc))
+                continue
+        if isinstance(task_data, dict):
+            _check_tasks_list(task_data.get("task"), rel_label)
+
+
 def validate_repo(root: Path = REPO_ROOT) -> list[str]:
     """Validate project assets and governance constraints. Returns a list of errors."""
     errors: list[str] = []
@@ -89,6 +169,7 @@ def validate_repo(root: Path = REPO_ROOT) -> list[str]:
     # 5. Validate imported task/preset files and collect referenced $i18n keys
     referenced_keys: set[str] = set()
     _collect_i18n_keys(interface_data, referenced_keys)
+    parsed_imports: dict[Path, Any] = {}
 
     for rel_import in interface_data.get("import", []):
         import_path = root / "assets" / rel_import
@@ -100,6 +181,7 @@ def validate_repo(root: Path = REPO_ROOT) -> list[str]:
         except ValueError as exc:
             errors.append(str(exc))
             continue
+        parsed_imports[import_path] = imported_data
         _collect_i18n_keys(imported_data, referenced_keys)
 
     for lang, loc_data in locale_maps.items():
@@ -107,7 +189,7 @@ def validate_repo(root: Path = REPO_ROOT) -> list[str]:
         if missing:
             errors.append(f"语言文件 {lang} 缺少以下文案键: {', '.join(missing)}")
 
-    # 6. Validate default_pipeline.json & any pipeline JSON files
+    # 6. Validate default_pipeline.json, pipeline JSON files, and task entry references
     default_pipeline = root / "assets" / "resource" / "default_pipeline.json"
     if not default_pipeline.exists():
         errors.append("缺少 assets/resource/default_pipeline.json")
@@ -119,30 +201,19 @@ def validate_repo(root: Path = REPO_ROOT) -> list[str]:
 
     pipeline_dir = root / "assets" / "resource" / "pipeline"
     image_dir = root / "assets" / "resource" / "image"
-    if pipeline_dir.exists():
-        for json_file in sorted(pipeline_dir.rglob("*.json")):
-            try:
-                pipeline_data = _load_json(json_file, root)
-            except ValueError as exc:
-                errors.append(str(exc))
-                continue
-            if not isinstance(pipeline_data, dict):
-                errors.append(f"Pipeline 文件必须为 JSON 对象: {json_file.relative_to(root)}")
-                continue
-            for node_name, node_body in pipeline_data.items():
-                if not isinstance(node_body, dict):
-                    continue
-                rec = node_body.get("recognition", {})
-                if isinstance(rec, dict) and isinstance(rec.get("param"), dict):
-                    templates = rec["param"].get("template", [])
-                    if isinstance(templates, str):
-                        templates = [templates]
-                    for tpl in templates:
-                        tpl_path = image_dir / tpl
-                        if not tpl_path.exists():
-                            errors.append(
-                                f"节点 {node_name} 引用的模板图不存在: assets/resource/image/{tpl}"
-                            )
+    defined_nodes = _collect_pipeline_nodes_and_check_templates(
+        root, pipeline_dir, image_dir, errors
+    )
+    global_pipeline_dir = root / "assets" / "resource_global" / "pipeline"
+    if global_pipeline_dir.exists():
+        defined_nodes |= _collect_pipeline_nodes_and_check_templates(
+            root,
+            global_pipeline_dir,
+            root / "assets" / "resource_global" / "image",
+            errors,
+        )
+
+    _validate_task_entries(root, interface_data, defined_nodes, parsed_imports, errors)
 
     # 7. Ensure no '_' prefixed directories under assets/resource/image/
     if image_dir.exists():

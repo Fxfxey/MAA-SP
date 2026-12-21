@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 GAME_WINDOW_TITLE = "SilverPalace"
+GAME_WINDOW_TITLES: tuple[str, ...] = ("SilverPalace", "Silver Palace", "白银之城")
 EXCLUDED_WINDOW_CLASSES: frozenset[str] = frozenset({"CabinetWClass", "ExploreWClass"})
 
 
@@ -22,17 +24,25 @@ class WindowCandidate:
     client_height: int = 0
 
 
+def _normalize_expected_titles(expected_title: str | Sequence[str]) -> frozenset[str]:
+    if isinstance(expected_title, str):
+        cleaned = expected_title.strip()
+        return frozenset({cleaned}) if cleaned else frozenset()
+    return frozenset(title.strip() for title in expected_title if title.strip())
+
+
 def select_game_window(
-    candidates: list[WindowCandidate],
+    candidates: Sequence[WindowCandidate],
     *,
-    expected_title: str = GAME_WINDOW_TITLE,
+    expected_title: str | Sequence[str] = GAME_WINDOW_TITLES,
     expected_class: str | None = None,
 ) -> WindowCandidate | None:
     """Return the first valid Silver Palace window, excluding Explorer folder windows."""
+    allowed_titles = _normalize_expected_titles(expected_title)
     for item in candidates:
         if not item.visible:
             continue
-        if item.title.strip() != expected_title:
+        if item.title.strip() not in allowed_titles:
             continue
         if item.class_name in EXCLUDED_WINDOW_CLASSES:
             continue

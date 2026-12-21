@@ -1,7 +1,11 @@
-"""Multi-server profile management (CN / Global) with atomic persistence."""
+"""Multi-server profile management (CN / Global) with atomic persistence and auto-discovery."""
 
 from __future__ import annotations
 
+import ctypes
+import os
+import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -10,12 +14,28 @@ from typing import Any
 from agent.core.config import load_json_config, save_json_config_atomic
 from agent.lifecycle.window_filter import GAME_WINDOW_TITLE, validate_executable_path
 
+ROOT_LAUNCHER_EXE = "Launcher.exe"
+DIRECT_BOOTSTRAP_REL = Path("Silver Palace") / "SilverPalaceClient.exe"
+DIRECT_SHIPPING_REL = (
+    Path("Silver Palace")
+    / "SilverPalace"
+    / "Binaries"
+    / "Win64"
+    / "SilverPalaceClient-Win64-Shipping.exe"
+)
+
 
 class ServerRegion(StrEnum):
     """Supported Silver Palace server regions."""
 
     CN = "CN"
     GLOBAL = "Global"
+
+
+SERVER_FOLDER_NAMES: dict[ServerRegion, str] = {
+    ServerRegion.CN: "SilverPalaceLauncherCN",
+    ServerRegion.GLOBAL: "SilverPalaceLauncherGlobal",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +62,11 @@ class ServerProfile:
 
 
 DEFAULT_PROFILES: dict[ServerRegion, ServerProfile] = {
-    ServerRegion.CN: ServerProfile(region=ServerRegion.CN, display_name="国服"),
+    ServerRegion.CN: ServerProfile(
+        region=ServerRegion.CN,
+        display_name="国服",
+        launcher_process_name="SilverPalaceLauncherCN.exe",
+    ),
     ServerRegion.GLOBAL: ServerProfile(
         region=ServerRegion.GLOBAL,
         display_name="国际服",
@@ -59,6 +83,92 @@ def parse_server_region(raw: str) -> ServerRegion:
     if normalized in ("global", "intl", "overseas", "国际服"):
         return ServerRegion.GLOBAL
     raise ValueError(f"不支持的服务器标识: {raw!r}（仅支持 CN / Global）")
+
+
+def _list_logical_drive_roots() -> list[Path]:
+    """Return mounted Windows drive roots (C:\\ .. Z:\\) without probing offline drives."""
+    if sys.platform != "win32":
+        return []
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    bitmask = int(kernel32.GetLogicalDrives())
+    roots: list[Path] = []
+    for index in range(2, 26):
+        if bitmask & (1 << index):
+            letter = chr(ord("A") + index)
+            roots.append(Path(f"{letter}:\\"))
+    return roots
+
+
+def _default_search_roots() -> list[Path]:
+    """Collect standard, non-personal Windows install root candidates."""
+    roots: list[Path] = []
+    for env_key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        val = os.environ.get(env_key, "").strip()
+        if val:
+            roots.append(Path(val))
+    for drive_root in _list_logical_drive_roots():
+        roots.append(drive_root)
+        roots.append(drive_root / "Games")
+        roots.append(drive_root / "Game")
+    return roots
+
+
+def _probe_install_dir(install_dir: Path, profile: ServerProfile) -> dict[str, Path]:
+    """Inspect one server installation directory for launcher and direct executables."""
+    if not install_dir.is_dir():
+        return {}
+
+    found: dict[str, Path] = {}
+    launcher_candidates = [install_dir / ROOT_LAUNCHER_EXE]
+    if profile.launcher_process_name:
+        launcher_candidates.append(install_dir / profile.launcher_process_name)
+    for candidate in launcher_candidates:
+        if candidate.is_file():
+            found["launcher"] = candidate
+            break
+
+    for rel_path in (DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL):
+        candidate = install_dir / rel_path
+        if candidate.is_file():
+            found["direct_exe"] = candidate
+            break
+
+    return found
+
+
+def discover_server_executables(
+    region: ServerRegion,
+    extra_roots: Sequence[Path] = (),
+    *,
+    include_default_roots: bool = True,
+) -> dict[str, Path]:
+    """Discover launcher and/or direct_exe paths for CN or Global across candidate roots.
+
+    Inspects ``extra_roots`` first before falling back to standard Windows install roots.
+    Returns a dictionary containing ``"launcher"`` and/or ``"direct_exe"`` when found.
+    """
+    folder_name = SERVER_FOLDER_NAMES[region]
+    profile = DEFAULT_PROFILES[region]
+
+    candidate_dirs: list[Path] = []
+    for raw_root in extra_roots:
+        root = Path(raw_root)
+        candidate_dirs.append(root / folder_name)
+        candidate_dirs.append(root)
+
+    if include_default_roots:
+        for root in _default_search_roots():
+            candidate_dirs.append(root / folder_name)
+
+    seen: set[Path] = set()
+    for install_dir in candidate_dirs:
+        if install_dir in seen:
+            continue
+        seen.add(install_dir)
+        matched = _probe_install_dir(install_dir, profile)
+        if matched:
+            return matched
+    return {}
 
 
 def _default_config_dict() -> dict[str, Any]:

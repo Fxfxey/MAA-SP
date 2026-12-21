@@ -15,7 +15,7 @@
             "permission_required": true,
             "win32": {
                 "class_regex": "^UnrealWindow$",
-                "window_regex": "^SilverPalace\\s*$",
+                "window_regex": "^(Silver\\s*Palace|白银之城)\\s*$",
                 "screencap": "PrintWindow",
                 "mouse": "Seize",
                 "keyboard": "Seize"
@@ -44,6 +44,8 @@
             "child_exec": "uv",
             "child_args": [
                 "run",
+                "--project",
+                "..",
                 "python",
                 "-m",
                 "agent.main"
