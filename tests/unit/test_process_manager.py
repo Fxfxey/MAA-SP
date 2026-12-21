@@ -104,12 +104,15 @@ def test_close_game_graceful_success() -> None:
 def test_close_game_falls_back_to_terminate_and_closes_launcher() -> None:
     backend = FakeProcessBackend(
         window_snapshots=[[_game_win(404)], [_game_win(404)], [_game_win(404)]],
-        pids_by_name={"SilverPalace.exe": [5001], "launcher.exe": [6001]},
+        pids_by_name={
+            "SilverPalaceClient-Win64-Shipping.exe": [5001],
+            "SilverPalaceLauncherGlobal.exe": [6001],
+        },
     )
     manager = GameLifecycleManager(backend=backend)
     result = manager.close_game(
         close_launcher=True,
-        launcher_process_name="launcher.exe",
+        launcher_process_name="SilverPalaceLauncherGlobal.exe",
         graceful_timeout_sec=1.0,
         poll_interval_sec=0.5,
     )

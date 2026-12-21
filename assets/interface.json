@@ -14,7 +14,8 @@
             "type": "Win32",
             "permission_required": true,
             "win32": {
-                "window_regex": "^SilverPalace$",
+                "class_regex": "^UnrealWindow$",
+                "window_regex": "^SilverPalace\\s*$",
                 "screencap": "PrintWindow",
                 "mouse": "Seize",
                 "keyboard": "Seize"

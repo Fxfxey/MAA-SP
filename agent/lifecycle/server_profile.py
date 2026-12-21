@@ -26,8 +26,8 @@ class ServerProfile:
     display_name: str
     exe_path: str = ""
     window_title: str = GAME_WINDOW_TITLE
-    window_class: str | None = None
-    game_process_name: str = "SilverPalace.exe"
+    window_class: str | None = "UnrealWindow"
+    game_process_name: str = "SilverPalaceClient-Win64-Shipping.exe"
     launcher_process_name: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -43,7 +43,11 @@ class ServerProfile:
 
 DEFAULT_PROFILES: dict[ServerRegion, ServerProfile] = {
     ServerRegion.CN: ServerProfile(region=ServerRegion.CN, display_name="国服"),
-    ServerRegion.GLOBAL: ServerProfile(region=ServerRegion.GLOBAL, display_name="国际服"),
+    ServerRegion.GLOBAL: ServerProfile(
+        region=ServerRegion.GLOBAL,
+        display_name="国际服",
+        launcher_process_name="SilverPalaceLauncherGlobal.exe",
+    ),
 }
 
 

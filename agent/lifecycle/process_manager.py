@@ -228,7 +228,7 @@ class GameLifecycleManager:
     def close_game(
         self,
         *,
-        game_process_name: str = "SilverPalace.exe",
+        game_process_name: str = "SilverPalaceClient-Win64-Shipping.exe",
         launcher_process_name: str | None = None,
         close_launcher: bool = False,
         expected_title: str = GAME_WINDOW_TITLE,
