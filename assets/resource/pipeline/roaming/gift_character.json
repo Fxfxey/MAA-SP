@@ -1,0 +1,314 @@
+{
+    "GiftCharacterEntry": {
+        "next": [
+            "GiftCharacterInGiftUI",
+            "GiftCharacterInProfile",
+            "GiftCharacterSelectGiveGift",
+            "GiftCharacterPressInteract",
+            "GiftCharacterOpenFromMenu",
+            "[JumpBack]SceneEnterMenu"
+        ]
+    },
+    "GiftCharacterOpenFromMenu": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "同谋"
+                ],
+                "roi": [
+                    695,
+                    335,
+                    110,
+                    100
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "GiftCharacterInProfile"
+        ]
+    },
+    "GiftCharacterInProfile": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "侧写"
+                ],
+                "roi": [
+                    40,
+                    15,
+                    120,
+                    55
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "GiftCharacterClickSummon"
+        ]
+    },
+    "GiftCharacterClickSummon": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "唤至身旁"
+                ],
+                "roi": [
+                    1070,
+                    470,
+                    200,
+                    65
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "[JumpBack]SceneWaitLoadingExit",
+            "GiftCharacterPressInteract"
+        ]
+    },
+    "GiftCharacterPressInteract": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "互动"
+                ],
+                "roi": [
+                    675,
+                    320,
+                    210,
+                    60
+                ]
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": {
+                "key": [
+                    70
+                ]
+            }
+        },
+        "next": [
+            "GiftCharacterSelectGiveGift"
+        ]
+    },
+    "GiftCharacterSelectGiveGift": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "赠送礼物"
+                ],
+                "roi": [
+                    905,
+                    345,
+                    235,
+                    60
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "GiftCharacterInGiftUI"
+        ]
+    },
+    "GiftCharacterInGiftUI": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "赠送礼物"
+                ],
+                "roi": [
+                    35,
+                    15,
+                    155,
+                    55
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "GiftCharacterSelectFirstGift",
+            "GiftCharacterConfirmSend",
+            "GiftCharacterAdvanceGreeting"
+        ]
+    },
+    "GiftCharacterAdvanceGreeting": {
+        "recognition": {
+            "type": "DirectHit",
+            "param": {}
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    600,
+                    20,
+                    20
+                ]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                1045,
+                625,
+                225,
+                60
+            ]
+        },
+        "next": [
+            "GiftCharacterInGiftUI"
+        ]
+    },
+    "GiftCharacterSelectFirstGift": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "请选择要赠送的礼物"
+                ],
+                "roi": [
+                    1045,
+                    625,
+                    225,
+                    60
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    68,
+                    588,
+                    20,
+                    20
+                ]
+            }
+        },
+        "next": [
+            "GiftCharacterConfirmSend"
+        ]
+    },
+    "GiftCharacterConfirmSend": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "^赠送$"
+                ],
+                "roi": [
+                    1070,
+                    625,
+                    190,
+                    60
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "GiftCharacterAfterSend"
+        ]
+    },
+    "GiftCharacterAfterSend": {
+        "next": [
+            "[JumpBack]SceneCloseRewardPopup",
+            "GiftCharacterTrayRestored",
+            "GiftCharacterAdvanceThankYou",
+            "GiftCharacterDone"
+        ]
+    },
+    "GiftCharacterTrayRestored": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "请选择要赠送的礼物"
+                ],
+                "roi": [
+                    1045,
+                    625,
+                    225,
+                    60
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "GiftCharacterDone"
+        ]
+    },
+    "GiftCharacterAdvanceThankYou": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "赠送礼物"
+                ],
+                "roi": [
+                    35,
+                    15,
+                    155,
+                    55
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    600,
+                    20,
+                    20
+                ]
+            }
+        },
+        "post_wait_freezes": {
+            "time": 400,
+            "target": [
+                480,
+                615,
+                790,
+                80
+            ]
+        },
+        "next": [
+            "GiftCharacterAfterSend"
+        ]
+    },
+    "GiftCharacterDone": {
+        "next": [
+            "CommonClickHomeButton"
+        ]
+    }
+}

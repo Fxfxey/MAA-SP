@@ -39,6 +39,66 @@
             "param": {}
         }
     },
+    "SceneCloseRewardPopup": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "点击空白区域关闭"
+                ],
+                "roi": [
+                    480,
+                    615,
+                    320,
+                    75
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        }
+    },
+    "SceneClaimMonthlyCard": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "点击领取"
+                ],
+                "roi": [
+                    500,
+                    495,
+                    280,
+                    95
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        }
+    },
+    "SceneWaitLoadingExit": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "%"
+                ],
+                "roi": [
+                    1175,
+                    605,
+                    100,
+                    105
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        }
+    },
     "SceneInMenu": {
         "recognition": {
             "type": "TemplateMatch",
@@ -62,6 +122,9 @@
     "SceneEnterMenu": {
         "next": [
             "SceneInMenu",
+            "[JumpBack]SceneCloseRewardPopup",
+            "[JumpBack]SceneClaimMonthlyCard",
+            "[JumpBack]SceneWaitLoadingExit",
             "__SceneEnterMenuClickHome",
             "__SceneEnterMenuPressEsc"
         ]
@@ -109,6 +172,8 @@
     },
     "SceneReturnToWorld": {
         "next": [
+            "[JumpBack]SceneCloseRewardPopup",
+            "[JumpBack]SceneClaimMonthlyCard",
             "CommonClickHomeButton",
             "__SceneReturnToWorldFromMenu"
         ]

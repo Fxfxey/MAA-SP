@@ -49,7 +49,76 @@
             "param": {}
         },
         "next": [
+            "CityRoamingClaimTaskRow",
+            "CityRoamingClaimProgressGift",
             "CityRoamingDone"
+        ]
+    },
+    "CityRoamingClaimTaskRow": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "^领取$"
+                ],
+                "roi": [
+                    935,
+                    180,
+                    190,
+                    425
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                190,
+                180,
+                940,
+                430
+            ]
+        },
+        "next": [
+            "[JumpBack]SceneCloseRewardPopup",
+            "CityRoamingInPage"
+        ]
+    },
+    "CityRoamingClaimProgressGift": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "roaming/claimable_gift.png"
+                ],
+                "roi": [
+                    190,
+                    200,
+                    60,
+                    295
+                ],
+                "threshold": 0.78
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                190,
+                200,
+                60,
+                295
+            ]
+        },
+        "next": [
+            "[JumpBack]SceneCloseRewardPopup",
+            "CityRoamingInPage"
         ]
     },
     "CityRoamingDone": {

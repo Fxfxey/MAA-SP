@@ -18,6 +18,10 @@
                     "enabled": false
                 },
                 {
+                    "name": "GiftCharacter",
+                    "enabled": true
+                },
+                {
                     "name": "CityRoaming",
                     "enabled": true
                 },

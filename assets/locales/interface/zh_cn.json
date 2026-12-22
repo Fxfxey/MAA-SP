@@ -22,6 +22,8 @@
     "task.CloseGamePC.description": "日常任务完成后自动关闭对应服务器的《白银之城》游戏进程。",
     "option.CloseGamePCServer.label": "目标服务器",
     "option.CloseGamePCCloseLauncher.label": "同时关闭启动器",
+    "task.GiftCharacter.label": "快速赠礼（同谋）",
+    "task.GiftCharacter.description": "从主菜单进入同谋侧写并唤至身旁，赠送 1 份礼物以完成日常赠礼任务并退出。",
     "task.CityRoaming.label": "日常任务（城中漫游）",
     "task.CityRoaming.description": "完成纯 UI 日常项并一键领取城中漫游任务与活跃度奖励。",
     "task.DetectivePass.label": "领取侦探行令（通行证）",
@@ -42,5 +44,5 @@
     "task.RealEstate.description": "进入城市动向自动收取地产收益，并可选自动处理地产协助报告与一键协助。",
     "option.RealEstateAutoAssist.label": "自动配置地产协助（一键协助）",
     "preset.DailyFull.label": "一键日常",
-    "preset.DailyFull.description": "按推荐顺序执行：打开游戏 → 地产领取 → 咖啡工坊 → 城中漫游 → 侦探行令 → 关闭游戏。"
+    "preset.DailyFull.description": "按推荐顺序执行：打开游戏 → 地产领取 → 咖啡工坊 → 快速赠礼 → 城中漫游 → 侦探行令 → 关闭游戏。"
 }

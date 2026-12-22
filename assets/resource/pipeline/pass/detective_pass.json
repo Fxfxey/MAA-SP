@@ -98,6 +98,8 @@
         },
         "next": [
             "DetectivePassClaimChronicle",
+            "DetectivePassClaimChronicleRow",
+            "DetectivePassSwitchWeekly",
             "DetectivePassSwitchToRecord"
         ]
     },
@@ -106,14 +108,14 @@
             "type": "OCR",
             "param": {
                 "expected": [
-                    "一键领取",
-                    "领取"
+                    "一键收取",
+                    "一键领取"
                 ],
                 "roi": [
-                    1020,
-                    240,
-                    220,
-                    380
+                    805,
+                    610,
+                    270,
+                    80
                 ]
             }
         },
@@ -121,8 +123,189 @@
             "type": "Click",
             "param": {}
         },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                260,
+                220,
+                960,
+                470
+            ]
+        },
         "next": [
-            "DetectivePassClaimChronicle",
+            "[JumpBack]SceneCloseRewardPopup",
+            "DetectivePassSwitchWeekly",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassClaimChronicleRow": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "^领取$"
+                ],
+                "roi": [
+                    1020,
+                    235,
+                    200,
+                    370
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                1020,
+                235,
+                200,
+                370
+            ]
+        },
+        "next": [
+            "[JumpBack]SceneCloseRewardPopup",
+            "DetectivePassClaimChronicleRow",
+            "DetectivePassSwitchWeekly",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassSwitchWeekly": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "本周纪事"
+                ],
+                "roi": [
+                    70,
+                    340,
+                    160,
+                    70
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                260,
+                220,
+                960,
+                470
+            ]
+        },
+        "next": [
+            "DetectivePassClaimWeekly",
+            "DetectivePassSwitchSeason",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassClaimWeekly": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键收取",
+                    "一键领取"
+                ],
+                "roi": [
+                    805,
+                    610,
+                    270,
+                    80
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                260,
+                220,
+                960,
+                470
+            ]
+        },
+        "next": [
+            "[JumpBack]SceneCloseRewardPopup",
+            "DetectivePassSwitchSeason",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassSwitchSeason": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "本期纪事"
+                ],
+                "roi": [
+                    70,
+                    405,
+                    160,
+                    70
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                260,
+                220,
+                960,
+                470
+            ]
+        },
+        "next": [
+            "DetectivePassClaimSeason",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassClaimSeason": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键收取",
+                    "一键领取"
+                ],
+                "roi": [
+                    805,
+                    610,
+                    270,
+                    80
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                260,
+                220,
+                960,
+                470
+            ]
+        },
+        "next": [
+            "[JumpBack]SceneCloseRewardPopup",
             "DetectivePassSwitchToRecord"
         ]
     },
@@ -145,6 +328,15 @@
             "type": "Click",
             "param": {}
         },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                805,
+                610,
+                270,
+                80
+            ]
+        },
         "next": [
             "DetectivePassClaimRecord",
             "DetectivePassDone"
@@ -155,13 +347,14 @@
             "type": "OCR",
             "param": {
                 "expected": [
+                    "一键收取",
                     "一键领取"
                 ],
                 "roi": [
-                    920,
+                    805,
                     610,
-                    320,
-                    90
+                    270,
+                    80
                 ]
             }
         },
@@ -170,6 +363,7 @@
             "param": {}
         },
         "next": [
+            "[JumpBack]SceneCloseRewardPopup",
             "DetectivePassDone"
         ]
     },
