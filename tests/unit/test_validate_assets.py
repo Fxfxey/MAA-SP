@@ -246,3 +246,29 @@ def test_validator_enforces_do_nothing_and_pre_wait_freezes_rules(tmp_path: Path
     assert any("SampleEntry" in e and "post_wait_freezes" in e for e in errors)
     assert any("StringDoNothing" in e and "post_wait_freezes" in e for e in errors)
     assert any("MissingPreTarget" in e and "target" in e for e in errors)
+
+
+def test_validator_checks_resource_paths_contain_pipeline_json(tmp_path: Path) -> None:
+    repo = _create_minimal_repo(tmp_path / "res_check")
+    iface_path = repo / "assets" / "interface.json"
+    iface = json.loads(iface_path.read_text(encoding="utf-8"))
+    iface["resource"] = [
+        {"name": "CN", "path": ["./resource"]},
+        {"name": "Global", "path": ["./resource", "./resource_global"]},
+    ]
+    iface_path.write_text(json.dumps(iface), encoding="utf-8")
+
+    # Missing ./resource_global directory
+    errors = validate_repo(repo)
+    assert any("resource_global" in e and "不存在" in e for e in errors)
+
+    # Empty ./resource_global directory (no pipeline/*.json)
+    (repo / "assets" / "resource_global").mkdir()
+    errors = validate_repo(repo)
+    assert any("resource_global" in e and "pipeline/*.json" in e for e in errors)
+
+    # Valid overlay with empty JSON object
+    overlay = repo / "assets" / "resource_global" / "pipeline" / "global_overrides.json"
+    overlay.parent.mkdir(parents=True)
+    overlay.write_text("{}\n", encoding="utf-8")
+    assert validate_repo(repo) == []

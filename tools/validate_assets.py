@@ -237,6 +237,37 @@ def _validate_tasks_and_overrides(
             )
 
 
+def _validate_resource_paths(
+    root: Path,
+    interface_data: dict[str, Any],
+    errors: list[str],
+) -> None:
+    """Validate every resource[].path exists and has pipeline/*.json for MaaFramework."""
+    resources = interface_data.get("resource", [])
+    if not isinstance(resources, list):
+        return
+    assets_root = root / "assets"
+    for item in resources:
+        if not isinstance(item, dict):
+            continue
+        res_name = str(item.get("name", "<unnamed>"))
+        raw_paths = item.get("path", [])
+        path_list = [raw_paths] if isinstance(raw_paths, str) else raw_paths
+        if not isinstance(path_list, list):
+            continue
+        for raw_rel in path_list:
+            if not isinstance(raw_rel, str) or not raw_rel.strip():
+                errors.append(f"资源组 {res_name} 包含无效的空 path 项")
+                continue
+            resolved = (assets_root / raw_rel).resolve()
+            if not resolved.is_dir():
+                errors.append(f"资源组 {res_name} 引用的资源目录不存在: assets/{raw_rel}")
+                continue
+            pipeline_sub = resolved / "pipeline"
+            if not pipeline_sub.is_dir() or not any(pipeline_sub.rglob("*.json")):
+                errors.append(f"资源组 {res_name} 的资源目录缺少 pipeline/*.json: assets/{raw_rel}")
+
+
 def validate_repo(root: Path = REPO_ROOT) -> list[str]:
     """Validate project assets and governance constraints. Returns a list of errors."""
     errors: list[str] = []
@@ -312,7 +343,8 @@ def validate_repo(root: Path = REPO_ROOT) -> list[str]:
         if missing:
             errors.append(f"语言文件 {lang} 缺少以下文案键: {', '.join(missing)}")
 
-    # 6. Validate default_pipeline.json, pipeline graph, rules, and task references
+    # 6. Validate default_pipeline.json, resource paths, pipeline graph, rules, and task references
+    _validate_resource_paths(root, interface_data, errors)
     default_pipeline = root / "assets" / "resource" / "default_pipeline.json"
     if not default_pipeline.exists():
         errors.append("缺少 assets/resource/default_pipeline.json")
