@@ -1,8 +1,9 @@
-"""Static validation gate for MAA-SP assets, metadata, and safety rules."""
+"""Static validation gate for MAA-SP assets, pipeline graph integrity, and safety rules."""
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -10,6 +11,8 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REQUIRED_GITIGNORE_ENTRIES = ("AGENTS.md", "ROADMAP.md", "docs/")
+_NEXT_PREFIX_RE = re.compile(r"^(?:\[([A-Za-z_]+)\])+")
+_PREFIX_TOKEN_RE = re.compile(r"\[([A-Za-z_]+)\]")
 
 
 def _load_json(path: Path, root: Path = REPO_ROOT) -> Any:
@@ -34,15 +37,83 @@ def _collect_i18n_keys(node: Any, found: set[str]) -> None:
         found.add(node[1:])
 
 
+def _collect_pipeline_override_nodes(
+    node: Any,
+    source_label: str,
+    found: list[tuple[str, str]],
+) -> None:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "pipeline_override" and isinstance(value, dict):
+                for target_node in value:
+                    found.append((source_label, str(target_node)))
+            else:
+                _collect_pipeline_override_nodes(value, source_label, found)
+    elif isinstance(node, list):
+        for item in node:
+            _collect_pipeline_override_nodes(item, source_label, found)
+
+
+def _extract_anchors(anchor_field: Any) -> set[str]:
+    anchors: set[str] = set()
+    if isinstance(anchor_field, str) and anchor_field.strip():
+        anchors.add(anchor_field.strip())
+    elif isinstance(anchor_field, list):
+        for item in anchor_field:
+            if isinstance(item, str) and item.strip():
+                anchors.add(item.strip())
+    elif isinstance(anchor_field, dict):
+        for key in anchor_field:
+            if isinstance(key, str) and key.strip():
+                anchors.add(key.strip())
+    return anchors
+
+
+def _parse_next_target(entry: Any) -> tuple[str | None, bool, str | None]:
+    """Parse one `next`/`on_error` item -> (target_name, is_anchor, error_msg)."""
+    if isinstance(entry, str):
+        raw = entry.strip()
+        if not raw:
+            return None, False, "存在空的跳转目标字符串"
+        is_anchor = False
+        match = _NEXT_PREFIX_RE.match(raw)
+        if match:
+            prefixes = _PREFIX_TOKEN_RE.findall(match.group(0))
+            is_anchor = any(p.lower() == "anchor" for p in prefixes)
+            target = raw[match.end() :].strip()
+        else:
+            target = raw
+        if not target:
+            return None, is_anchor, f"跳转目标缺少节点名: {entry!r}"
+        return target, is_anchor, None
+
+    if isinstance(entry, dict):
+        name = entry.get("name")
+        if not isinstance(name, str) or not name.strip():
+            return None, False, f"字典形式跳转目标缺少有效 name 字段: {entry!r}"
+        return name.strip(), bool(entry.get("anchor", False)), None
+
+    return None, False, f"不支持的跳转目标类型: {entry!r}"
+
+
+def _is_do_nothing_action(action: Any) -> bool:
+    if isinstance(action, str):
+        return action == "DoNothing"
+    if isinstance(action, dict):
+        return action.get("type") == "DoNothing"
+    return False
+
+
 def _collect_pipeline_nodes_and_check_templates(
     root: Path,
     pipeline_dir: Path,
     image_dir: Path,
     errors: list[str],
-) -> set[str]:
-    defined_nodes: set[str] = set()
+    merged_nodes: dict[str, dict[str, Any]],
+    defined_anchors: set[str],
+) -> None:
     if not pipeline_dir.exists():
-        return defined_nodes
+        return
 
     for json_file in sorted(pipeline_dir.rglob("*.json")):
         try:
@@ -54,9 +125,13 @@ def _collect_pipeline_nodes_and_check_templates(
             errors.append(f"Pipeline 文件必须为 JSON 对象: {json_file.relative_to(root)}")
             continue
         for node_name, node_body in pipeline_data.items():
-            defined_nodes.add(node_name)
-            if not isinstance(node_body, dict):
+            if isinstance(node_body, dict):
+                merged_nodes[node_name] = node_body
+                defined_anchors |= _extract_anchors(node_body.get("anchor"))
+            else:
+                merged_nodes[node_name] = {}
                 continue
+
             rec = node_body.get("recognition", {})
             if isinstance(rec, dict) and isinstance(rec.get("param"), dict):
                 templates = rec["param"].get("template", [])
@@ -68,16 +143,58 @@ def _collect_pipeline_nodes_and_check_templates(
                         errors.append(
                             f"节点 {node_name} 引用的模板图不存在: assets/resource/image/{tpl}"
                         )
-    return defined_nodes
 
 
-def _validate_task_entries(
+def _validate_pipeline_graph_and_rules(
+    merged_nodes: dict[str, dict[str, Any]],
+    defined_anchors: set[str],
+    errors: list[str],
+) -> None:
+    """Validate next/on_error references and AGENTS.md §3.1 wait_freezes rules."""
+    for node_name, node_body in merged_nodes.items():
+        # Rule 1: DoNothing must never define post_wait_freezes
+        if (
+            _is_do_nothing_action(node_body.get("action"))
+            and "post_wait_freezes" in node_body
+            and node_body["post_wait_freezes"] is not None
+        ):
+            errors.append(f"节点 {node_name} 为 DoNothing，禁止配置 post_wait_freezes")
+
+        # Rule 2: dict pre_wait_freezes must explicitly declare target
+        pwf = node_body.get("pre_wait_freezes")
+        if isinstance(pwf, dict) and ("target" not in pwf or pwf["target"] is None):
+            errors.append(f"节点 {node_name} 的 pre_wait_freezes 必须显式指定 target")
+
+        # Rule 3: every next / on_error target must exist
+        for field in ("next", "on_error"):
+            raw_targets = node_body.get(field)
+            if raw_targets is None:
+                continue
+            target_list = raw_targets if isinstance(raw_targets, list) else [raw_targets]
+            for item in target_list:
+                target_name, is_anchor, parse_err = _parse_next_target(item)
+                if parse_err is not None:
+                    errors.append(f"节点 {node_name} 的 {field} 配置无效: {parse_err}")
+                    continue
+                assert target_name is not None
+                if is_anchor:
+                    if target_name not in defined_anchors and target_name not in merged_nodes:
+                        errors.append(
+                            f"节点 {node_name} 的 {field} 引用了未定义的锚点/节点: {item}"
+                        )
+                elif target_name not in merged_nodes:
+                    errors.append(f"节点 {node_name} 的 {field} 引用了不存在的节点: {target_name}")
+
+
+def _validate_tasks_and_overrides(
     root: Path,
     interface_data: dict[str, Any],
     defined_nodes: set[str],
     parsed_task_files: dict[Path, Any],
     errors: list[str],
 ) -> None:
+    override_refs: list[tuple[str, str]] = []
+
     def _check_tasks_list(tasks: Any, source_label: str) -> None:
         if not isinstance(tasks, list):
             return
@@ -95,23 +212,29 @@ def _validate_task_entries(
                 )
 
     _check_tasks_list(interface_data.get("task"), "assets/interface.json")
+    _collect_pipeline_override_nodes(interface_data, "assets/interface.json", override_refs)
 
     tasks_dir = root / "assets" / "tasks"
-    if not tasks_dir.exists():
-        return
+    if tasks_dir.exists():
+        for task_file in sorted(tasks_dir.rglob("*.json")):
+            rel_label = str(task_file.relative_to(root)).replace("\\", "/")
+            if task_file in parsed_task_files:
+                task_data = parsed_task_files[task_file]
+            else:
+                try:
+                    task_data = _load_json(task_file, root)
+                except ValueError as exc:
+                    errors.append(str(exc))
+                    continue
+            if isinstance(task_data, dict):
+                _check_tasks_list(task_data.get("task"), rel_label)
+                _collect_pipeline_override_nodes(task_data, rel_label, override_refs)
 
-    for task_file in sorted(tasks_dir.rglob("*.json")):
-        rel_label = str(task_file.relative_to(root)).replace("\\", "/")
-        if task_file in parsed_task_files:
-            task_data = parsed_task_files[task_file]
-        else:
-            try:
-                task_data = _load_json(task_file, root)
-            except ValueError as exc:
-                errors.append(str(exc))
-                continue
-        if isinstance(task_data, dict):
-            _check_tasks_list(task_data.get("task"), rel_label)
+    for source_label, target_node in override_refs:
+        if target_node not in defined_nodes:
+            errors.append(
+                f"pipeline_override ({source_label}) 引用了不存在的 Pipeline 节点: {target_node}"
+            )
 
 
 def validate_repo(root: Path = REPO_ROOT) -> list[str]:
@@ -189,7 +312,7 @@ def validate_repo(root: Path = REPO_ROOT) -> list[str]:
         if missing:
             errors.append(f"语言文件 {lang} 缺少以下文案键: {', '.join(missing)}")
 
-    # 6. Validate default_pipeline.json, pipeline JSON files, and task entry references
+    # 6. Validate default_pipeline.json, pipeline graph, rules, and task references
     default_pipeline = root / "assets" / "resource" / "default_pipeline.json"
     if not default_pipeline.exists():
         errors.append("缺少 assets/resource/default_pipeline.json")
@@ -201,19 +324,26 @@ def validate_repo(root: Path = REPO_ROOT) -> list[str]:
 
     pipeline_dir = root / "assets" / "resource" / "pipeline"
     image_dir = root / "assets" / "resource" / "image"
-    defined_nodes = _collect_pipeline_nodes_and_check_templates(
-        root, pipeline_dir, image_dir, errors
+    merged_nodes: dict[str, dict[str, Any]] = {}
+    defined_anchors: set[str] = set()
+    _collect_pipeline_nodes_and_check_templates(
+        root, pipeline_dir, image_dir, errors, merged_nodes, defined_anchors
     )
     global_pipeline_dir = root / "assets" / "resource_global" / "pipeline"
     if global_pipeline_dir.exists():
-        defined_nodes |= _collect_pipeline_nodes_and_check_templates(
+        _collect_pipeline_nodes_and_check_templates(
             root,
             global_pipeline_dir,
             root / "assets" / "resource_global" / "image",
             errors,
+            merged_nodes,
+            defined_anchors,
         )
 
-    _validate_task_entries(root, interface_data, defined_nodes, parsed_imports, errors)
+    _validate_pipeline_graph_and_rules(merged_nodes, defined_anchors, errors)
+    _validate_tasks_and_overrides(
+        root, interface_data, set(merged_nodes.keys()), parsed_imports, errors
+    )
 
     # 7. Ensure no '_' prefixed directories under assets/resource/image/
     if image_dir.exists():

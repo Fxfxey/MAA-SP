@@ -23,6 +23,7 @@ FORBIDDEN_BUNDLE_ENTRIES: tuple[str, ...] = (
     "MaaEnd",
 )
 OPTIONAL_LEGAL_FILES: tuple[str, ...] = ("LICENSE", "THIRD_PARTY_LICENSES.md")
+OCR_REQUIRED_FILES: tuple[str, ...] = ("det.onnx", "rec.onnx", "keys.txt")
 IGNORE_PATTERNS = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", ".pytest_cache")
 
 
@@ -65,8 +66,63 @@ def _rewrite_bundle_manifests(output_dir: Path) -> None:
     )
 
 
-def assemble_bundle(repo_root: Path, output_dir: Path) -> None:
-    """Copy assets, agent package, and uv project manifests into output_dir."""
+def _has_complete_ocr_models(candidate_dir: Path) -> bool:
+    return candidate_dir.is_dir() and all(
+        (candidate_dir / filename).is_file() for filename in OCR_REQUIRED_FILES
+    )
+
+
+def resolve_local_ocr_dir(
+    repo_root: Path,
+    ocr_dir: Path | None = None,
+) -> Path:
+    """Locate a directory containing det.onnx, rec.onnx, and keys.txt."""
+    if ocr_dir is not None:
+        resolved = ocr_dir if ocr_dir.is_absolute() else (repo_root / ocr_dir)
+        if not resolved.is_dir():
+            raise FileNotFoundError(f"指定的 OCR 模型目录不存在: {resolved}")
+        missing = [f for f in OCR_REQUIRED_FILES if not (resolved / f).is_file()]
+        if missing:
+            raise FileNotFoundError(
+                f"指定的 OCR 模型目录缺少必要文件 ({', '.join(missing)}): {resolved}"
+            )
+        return resolved
+
+    candidates = (
+        repo_root / "assets" / "resource" / "model" / "ocr",
+        repo_root / "MaaEnd" / "resource" / "model" / "ocr",
+    )
+    for candidate in candidates:
+        if _has_complete_ocr_models(candidate):
+            return candidate
+
+    searched = ", ".join(str(p) for p in candidates)
+    raise FileNotFoundError(
+        f"未找到本地 PP-OCR 模型 ({', '.join(OCR_REQUIRED_FILES)})；"
+        f"已检查目录: {searched}，请通过 --ocr-dir 显式指定目录。"
+    )
+
+
+def copy_ocr_models(source_dir: Path, output_dir: Path) -> Path:
+    """Copy ONLY det.onnx, rec.onnx, and keys.txt into <output>/resource/model/ocr/."""
+    target_dir = output_dir / "resource" / "model" / "ocr"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    for filename in OCR_REQUIRED_FILES:
+        src = source_dir / filename
+        if not src.is_file():
+            raise FileNotFoundError(f"OCR 模型文件缺失: {src}")
+        shutil.copy2(src, target_dir / filename)
+    return target_dir
+
+
+def assemble_bundle(
+    repo_root: Path,
+    output_dir: Path,
+    *,
+    ocr_dir: Path | None = None,
+    with_local_ocr: bool = False,
+) -> Path | None:
+    """Copy assets, agent package, uv manifests (and optional PP-OCR models) into output_dir."""
     resolved_root = repo_root.resolve()
     resolved_out = output_dir.resolve()
     if resolved_out == resolved_root:
@@ -80,6 +136,10 @@ def assemble_bundle(repo_root: Path, output_dir: Path) -> None:
     for required in (assets_dir, agent_dir, pyproject_file, uv_lock_file):
         if not required.exists():
             raise FileNotFoundError(f"打包所需路径不存在: {required}")
+
+    resolved_ocr_src: Path | None = None
+    if ocr_dir is not None or with_local_ocr:
+        resolved_ocr_src = resolve_local_ocr_dir(resolved_root, ocr_dir)
 
     if resolved_out.exists():
         shutil.rmtree(resolved_out)
@@ -103,8 +163,12 @@ def assemble_bundle(repo_root: Path, output_dir: Path) -> None:
 
     _rewrite_bundle_manifests(resolved_out)
 
+    if resolved_ocr_src is not None:
+        return copy_ocr_models(resolved_ocr_src, resolved_out)
+    return None
 
-def verify_bundle(output_dir: Path) -> list[str]:
+
+def verify_bundle(output_dir: Path, *, expect_ocr: bool = False) -> list[str]:
     """Validate an assembled MXU install directory and return any errors."""
     errors: list[str] = []
 
@@ -152,6 +216,12 @@ def verify_bundle(output_dir: Path) -> list[str]:
         if _has_project_pair(args, ".."):
             errors.append("打包产物 LaunchGamePC.json 的 pretask.args 仍残留 --project ..")
 
+    if expect_ocr:
+        ocr_target = output_dir / "resource" / "model" / "ocr"
+        for filename in OCR_REQUIRED_FILES:
+            if not (ocr_target / filename).is_file():
+                errors.append(f"打包产物缺少本地 OCR 模型文件: resource/model/ocr/{filename}")
+
     return errors
 
 
@@ -170,11 +240,23 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Validate repo and dry-run assemble/verify bundle in a temporary directory.",
     )
+    parser.add_argument(
+        "--ocr-dir",
+        type=Path,
+        default=None,
+        help="Directory containing det.onnx, rec.onnx, keys.txt to copy into output bundle.",
+    )
+    parser.add_argument(
+        "--with-local-ocr",
+        action="store_true",
+        help="Auto-locate local PP-OCR weights and copy them into <output>/resource/model/ocr/.",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None, *, repo_root: Path = REPO_ROOT) -> int:
     args = build_parser().parse_args(argv)
+    expect_ocr = args.ocr_dir is not None or bool(args.with_local_ocr)
 
     repo_errors = validate_repo(repo_root)
     if repo_errors:
@@ -186,15 +268,25 @@ def main(argv: list[str] | None = None, *, repo_root: Path = REPO_ROOT) -> int:
         with tempfile.TemporaryDirectory(prefix="maa_sp_bundle_check_") as tmp_dir:
             bundle_dir = Path(tmp_dir) / "install"
             try:
-                assemble_bundle(repo_root, bundle_dir)
+                ocr_target = assemble_bundle(
+                    repo_root,
+                    bundle_dir,
+                    ocr_dir=args.ocr_dir,
+                    with_local_ocr=args.with_local_ocr,
+                )
             except (OSError, ValueError) as exc:
                 print(f"[ERROR] 打包预检失败: {exc}", file=sys.stderr)
                 return 1
-            bundle_errors = verify_bundle(bundle_dir)
+            bundle_errors = verify_bundle(bundle_dir, expect_ocr=expect_ocr)
             if bundle_errors:
                 for err in bundle_errors:
                     print(f"[ERROR] {err}", file=sys.stderr)
                 return 1
+            if ocr_target is not None:
+                print(
+                    "[INFO] 已验证本地 PP-OCR 模型打包 "
+                    f"({', '.join(OCR_REQUIRED_FILES)}) -> {ocr_target.name}"
+                )
         print("[OK] MXU install bundle check passed.")
         return 0
 
@@ -203,17 +295,24 @@ def main(argv: list[str] | None = None, *, repo_root: Path = REPO_ROOT) -> int:
         output_path = repo_root / output_path
 
     try:
-        assemble_bundle(repo_root, output_path)
+        ocr_target = assemble_bundle(
+            repo_root,
+            output_path,
+            ocr_dir=args.ocr_dir,
+            with_local_ocr=args.with_local_ocr,
+        )
     except (OSError, ValueError) as exc:
         print(f"[ERROR] 打包失败: {exc}", file=sys.stderr)
         return 1
 
-    bundle_errors = verify_bundle(output_path)
+    bundle_errors = verify_bundle(output_path, expect_ocr=expect_ocr)
     if bundle_errors:
         for err in bundle_errors:
             print(f"[ERROR] {err}", file=sys.stderr)
         return 1
 
+    if ocr_target is not None:
+        print(f"[INFO] 已复制本地 PP-OCR 模型 ({', '.join(OCR_REQUIRED_FILES)}) 至: {ocr_target}")
     print(f"[OK] MXU install bundle built at: {output_path}")
     return 0
 

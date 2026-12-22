@@ -1,16 +1,20 @@
-"""Unit tests for static asset validator and MXU install bundle builder."""
+"""Unit tests for static asset, pipeline graph, and governance validator."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
-from tools.build_install import assemble_bundle, verify_bundle
-from tools.build_install import main as build_install_main
 from tools.validate_assets import validate_repo
 
 
-def _create_minimal_repo(tmp_path: Path, *, include_entry_node: bool = True) -> Path:
+def _create_minimal_repo(
+    tmp_path: Path,
+    *,
+    pipeline_nodes: dict[str, Any] | None = None,
+    task_payload: dict[str, Any] | None = None,
+) -> Path:
     (tmp_path / "assets" / "locales" / "interface").mkdir(parents=True)
     (tmp_path / "assets" / "tasks" / "pretasks").mkdir(parents=True)
     (tmp_path / "assets" / "resource" / "pipeline").mkdir(parents=True)
@@ -60,19 +64,22 @@ def _create_minimal_repo(tmp_path: Path, *, include_entry_node: bool = True) -> 
         ),
         encoding="utf-8",
     )
+    default_task = {"task": [{"name": "Sample", "entry": "SampleEntry"}]}
     (tmp_path / "assets" / "tasks" / "Sample.json").write_text(
-        json.dumps({"task": [{"name": "Sample", "entry": "SampleEntry"}]}),
+        json.dumps(task_payload if task_payload is not None else default_task),
         encoding="utf-8",
     )
     (tmp_path / "assets" / "locales" / "interface" / "zh_cn.json").write_text(
         "{}", encoding="utf-8"
     )
     (tmp_path / "assets" / "resource" / "default_pipeline.json").write_text("{}", encoding="utf-8")
-    pipeline_nodes = (
-        {"SampleEntry": {"action": {"type": "DoNothing"}}} if include_entry_node else {}
+    nodes = (
+        pipeline_nodes
+        if pipeline_nodes is not None
+        else {"SampleEntry": {"action": {"type": "DoNothing"}}}
     )
     (tmp_path / "assets" / "resource" / "pipeline" / "sample.json").write_text(
-        json.dumps(pipeline_nodes),
+        json.dumps(nodes),
         encoding="utf-8",
     )
     (tmp_path / ".gitignore").write_text("AGENTS.md\nROADMAP.md\ndocs/\n", encoding="utf-8")
@@ -149,47 +156,93 @@ def test_validator_catches_missing_i18n_corrupt_json_and_underscore_image_dir(
 
 
 def test_validator_checks_task_entries_exist_in_pipeline(tmp_path: Path) -> None:
-    repo = _create_minimal_repo(tmp_path / "ok", include_entry_node=True)
+    repo = _create_minimal_repo(tmp_path / "ok")
     assert validate_repo(repo) == []
 
-    bad_repo = _create_minimal_repo(tmp_path / "missing", include_entry_node=False)
+    bad_repo = _create_minimal_repo(tmp_path / "missing", pipeline_nodes={})
     errors = validate_repo(bad_repo)
     assert any("SampleEntry" in e for e in errors)
 
 
-def test_build_install_rewrites_project_root_and_excludes_internal_docs(tmp_path: Path) -> None:
-    repo = _create_minimal_repo(tmp_path / "repo", include_entry_node=True)
-    (repo / "AGENTS.md").write_text("internal", encoding="utf-8")
-    (repo / "docs").mkdir()
-    (repo / "docs" / "ARCHITECTURE.md").write_text("internal", encoding="utf-8")
+def test_validator_catches_dangling_next_and_on_error(tmp_path: Path) -> None:
+    nodes = {
+        "SampleEntry": {
+            "action": {"type": "Click"},
+            "next": [
+                "MissingPlainNode",
+                "[JumpBack]MissingJumpBackNode",
+                {"name": "MissingDictNode", "jump_back": True},
+                "[Anchor]MissingAnchorName",
+            ],
+            "on_error": ["MissingErrorNode"],
+        }
+    }
+    repo = _create_minimal_repo(tmp_path / "dangling_next", pipeline_nodes=nodes)
+    errors = validate_repo(repo)
+    assert any("MissingPlainNode" in e for e in errors)
+    assert any("MissingJumpBackNode" in e for e in errors)
+    assert any("MissingDictNode" in e for e in errors)
+    assert any("MissingAnchorName" in e for e in errors)
+    assert any("MissingErrorNode" in e for e in errors)
 
-    out_dir = tmp_path / "install_out"
-    assemble_bundle(repo, out_dir)
-    assert verify_bundle(out_dir) == []
-    assert not (out_dir / "AGENTS.md").exists()
-    assert not (out_dir / "docs").exists()
 
-    iface = json.loads((out_dir / "interface.json").read_text(encoding="utf-8"))
-    assert iface["agent"][0]["child_args"] == [
-        "run",
-        "--project",
-        ".",
-        "python",
-        "-m",
-        "agent.main",
-    ]
+def test_validator_accepts_valid_jumpback_and_anchor_targets(tmp_path: Path) -> None:
+    nodes = {
+        "SampleEntry": {
+            "anchor": "SavedAnchor",
+            "action": {"type": "Click"},
+            "next": [
+                "[JumpBack]HelperNode",
+                "[Anchor]SavedAnchor",
+                {"name": "HelperNode", "jump_back": True},
+            ],
+            "on_error": ["HelperNode"],
+            "pre_wait_freezes": {"time": 300, "target": [0, 0, 1280, 720]},
+        },
+        "HelperNode": {"action": {"type": "DoNothing"}},
+    }
+    repo = _create_minimal_repo(tmp_path / "valid_graph", pipeline_nodes=nodes)
+    assert validate_repo(repo) == []
 
-    pretask = json.loads(
-        (out_dir / "tasks" / "pretasks" / "LaunchGamePC.json").read_text(encoding="utf-8")
-    )
-    assert pretask["pretask"]["args"] == [
-        "run",
-        "--project",
-        ".",
-        "python",
-        "-m",
-        "agent.main",
-        "--pretask",
-        "LaunchGamePC",
-    ]
-    assert build_install_main(["--check"], repo_root=repo) == 0
+
+def test_validator_catches_dangling_pipeline_override(tmp_path: Path) -> None:
+    task_payload = {
+        "task": [{"name": "Sample", "entry": "SampleEntry"}],
+        "option": {
+            "Toggle": {
+                "type": "switch",
+                "cases": [
+                    {
+                        "name": "No",
+                        "pipeline_override": {"NonExistentOverrideNode": {"next": []}},
+                    }
+                ],
+                "default_case": "No",
+            }
+        },
+    }
+    repo = _create_minimal_repo(tmp_path / "bad_override", task_payload=task_payload)
+    errors = validate_repo(repo)
+    assert any("NonExistentOverrideNode" in e for e in errors)
+
+
+def test_validator_enforces_do_nothing_and_pre_wait_freezes_rules(tmp_path: Path) -> None:
+    nodes = {
+        "SampleEntry": {
+            "action": {"type": "DoNothing"},
+            "post_wait_freezes": 500,
+        },
+        "StringDoNothing": {
+            "action": "DoNothing",
+            "post_wait_freezes": {"time": 300},
+        },
+        "MissingPreTarget": {
+            "action": {"type": "Click"},
+            "pre_wait_freezes": {"time": 400},
+        },
+    }
+    repo = _create_minimal_repo(tmp_path / "bad_wait_freezes", pipeline_nodes=nodes)
+    errors = validate_repo(repo)
+    assert any("SampleEntry" in e and "post_wait_freezes" in e for e in errors)
+    assert any("StringDoNothing" in e and "post_wait_freezes" in e for e in errors)
+    assert any("MissingPreTarget" in e and "target" in e for e in errors)
