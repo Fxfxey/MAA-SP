@@ -51,6 +51,39 @@ def test_launcher_clicks_unique_button_in_client_coordinates(text: str) -> None:
     assert clicks == [(42, 90, 52)]
 
 
+def test_global_waiting_then_ready_clicks_once() -> None:
+    # Global launcher, 1620x920 client downscaled to 1268x720 for OCR.
+    frame = np.zeros((920, 1620, 3), dtype=np.uint8)
+    waiting = [("等待中", (1077, 562, 64, 29))]
+    ready = [("开始游戏", (1065, 561, 86, 27))]
+    observations = iter([waiting, waiting, ready, ready])
+    clicks = []
+    starter = LauncherAutoStarter(
+        ("SilverPalaceLauncherGlobal.exe",),
+        find_window_fn=lambda _: WINDOW,
+        capture_fn=lambda _: frame,
+        ocr_fn=lambda _: next(observations),
+        click_fn=lambda *args: clicks.append(args) is None,
+    )
+    assert not starter.tick()
+    assert not starter.tick()
+    assert not clicks
+    assert not Path("debug").exists()
+    assert starter.tick()
+    assert not starter.tick()
+    assert clicks == [(42, 1416, 734)]
+
+
+@pytest.mark.parametrize("extra", ["取消", "开始游戏", "等待中", "请勿启动游戏"])
+def test_waiting_with_conflicting_text_stops(extra: str) -> None:
+    clicks = []
+    starter = _starter([("等待中", (1077, 562, 64, 29)), (extra, BOX)], clicks)
+    assert not starter.tick()
+    assert not starter.tick()
+    assert not clicks
+    assert len(list(Path("debug").glob("launcher_unknown_*.png"))) == 1
+
+
 @pytest.mark.parametrize(
     "labels",
     [

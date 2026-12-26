@@ -310,12 +310,16 @@ def _find_ocr_model_dir() -> Path | None:
     return None
 
 
-def start_button(items: Sequence[OcrBoxItem]) -> tuple[int, int, int, int] | None:
-    """Return only a unique exact label with no conflicting status or modal."""
+def _launcher_control(items: Sequence[OcrBoxItem]) -> OcrBoxItem | None:
+    """Keep the exact status so a waiting indicator can never become a click target."""
     labels = [(text.strip(), box) for text, box in items]
     if any(_BLOCKED.search(t) or t.casefold() in _UPDATE_KEYWORDS for t, _ in labels):
         return None
-    buttons = [box for t, box in labels if t in _START_CN_KEYWORDS or _START_EN_RE.fullmatch(t)]
+    buttons = [
+        (t, box)
+        for t, box in labels
+        if t == "等待中" or t in _START_CN_KEYWORDS or _START_EN_RE.fullmatch(t)
+    ]
     return buttons[0] if len(buttons) == 1 else None
 
 
@@ -433,7 +437,7 @@ class LauncherAutoStarter:
         bgr = self._capture(win.hwnd)
         if bgr is None:
             return False
-        orig_h, orig_w = int(bgr.shape[0]), int(bgr.shape[1])
+        orig_h, orig_w = bgr.shape[:2]
 
         if self._ocr_fn is None:
             self._ocr_fn = self._build_maa_ocr_runner()
@@ -441,53 +445,51 @@ class LauncherAutoStarter:
                 self._stopped = True
                 return False
 
-        if orig_h > 720:
-            ocr_w = max(1, round(orig_w * 720 / orig_h))
-            ocr_h = 720
-            ocr_img = cv2.resize(bgr, (ocr_w, ocr_h), interpolation=cv2.INTER_AREA)
-        else:
-            ocr_w, ocr_h, ocr_img = orig_w, orig_h, bgr
-
-        items = self._ocr_fn(ocr_img)
-        button = start_button(items)
-        if button is None:
-            return self._stop_unknown(bgr)
-        bx, by, bw, bh = button
+        ocr_h = min(orig_h, 720)
+        ocr_w = max(1, round(orig_w * ocr_h / orig_h))
+        ocr_img = cv2.resize(bgr, (ocr_w, ocr_h), interpolation=cv2.INTER_AREA)
+        control = _launcher_control(self._ocr_fn(ocr_img))
+        if control is None:
+            return self._stop_unknown(bgr, "按钮缺失、重复或存在冲突提示")
+        label, (bx, by, bw, bh) = control
         if not (0 <= bx < bx + bw <= ocr_w and 0 <= by < by + bh <= ocr_h):
-            return self._stop_unknown(bgr)
+            return self._stop_unknown(bgr, "按钮识别框越界")
+        if label == "等待中":
+            self._logger.info("启动器显示「等待中」，等待「开始游戏」出现。")
+            return False
 
         if self._find_window(self._process_names) != win:
-            return self._stop_unknown(bgr)
+            return self._stop_unknown(bgr, "启动器窗口已变化")
         fresh = self._capture(win.hwnd)
         if fresh is None or fresh.shape != bgr.shape:
-            return self._stop_unknown(bgr)
+            return self._stop_unknown(bgr, "无法复核前台窗口或尺寸已变化")
         x0, x1 = int(bx * orig_w / ocr_w), round((bx + bw) * orig_w / ocr_w)
         y0, y1 = int(by * orig_h / ocr_h), round((by + bh) * orig_h / ocr_h)
         if not np.array_equal(bgr[y0:y1, x0:x1], fresh[y0:y1, x0:x1]):
-            return self._stop_unknown(fresh)
+            return self._stop_unknown(fresh, "按钮区域已变化")
         confirm = cv2.resize(fresh, (ocr_w, ocr_h), interpolation=cv2.INTER_AREA)
-        if start_button(self._ocr_fn(confirm)) != button:
-            return self._stop_unknown(fresh)
+        if _launcher_control(self._ocr_fn(confirm)) != control:
+            return self._stop_unknown(fresh, "两帧按钮识别结果不一致")
         if self._find_window(self._process_names) != win:
-            return self._stop_unknown(fresh)
+            return self._stop_unknown(fresh, "复核后窗口已变化")
         final = self._capture(win.hwnd)
         if final is None or final.shape != fresh.shape:
-            return self._stop_unknown(fresh)
+            return self._stop_unknown(fresh, "点击前窗口失焦或尺寸已变化")
         # A modal may appear outside the button while the second OCR call runs.
         if not np.array_equal(fresh, final):
-            return self._stop_unknown(final)
+            return self._stop_unknown(final, "点击前画面已变化")
 
         cx = min(x1 - 1, round((bx + bw / 2) * orig_w / ocr_w))
         cy = min(y1 - 1, round((by + bh / 2) * orig_h / ocr_h))
         self._stopped = True
         if not self._click(win.hwnd, cx, cy):
-            return self._stop_unknown(fresh)
+            return self._stop_unknown(final, "按钮被遮挡或窗口已失焦")
         self._logger.info("已向启动器发送启动点击，等待游戏窗口就绪。")
         return True
 
-    def _stop_unknown(self, frame: np.ndarray) -> bool:
+    def _stop_unknown(self, frame: np.ndarray, reason: str) -> bool:
         self._stopped = True
-        self._logger.warning("无法确认唯一且稳定的启动按钮，停止自动点击，请手动启动。")
+        self._logger.warning("%s，停止自动点击，请手动启动。", reason)
         directory = Path("debug")
         directory.mkdir(parents=True, exist_ok=True)
         ok, png = cv2.imencode(".png", frame)
