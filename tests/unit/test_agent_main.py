@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -24,14 +25,17 @@ class _StubLifecycleManager(GameLifecycleManager):
         *,
         expected_title: object = (),
         expected_class: str | None = None,
-        timeout_sec: float = 60.0,
+        timeout_sec: float = 120.0,
         poll_interval_sec: float = 1.0,
+        launcher_tick: Callable[[], bool] | None = None,
+        launcher_tick_interval_sec: float = 3.0,
     ) -> LaunchResult:
         self.calls.append(
             {
                 "exe_path": raw_exe_path,
                 "expected_title": expected_title,
                 "expected_class": expected_class,
+                "launcher_tick": launcher_tick,
             }
         )
         if self._fail_with is not None:
@@ -94,7 +98,7 @@ def test_pretask_launch_falls_back_to_config_store(tmp_path: Path) -> None:
     assert manager.calls[0]["exe_path"] == r"D:\CN\Launcher.exe"
 
 
-def test_pretask_launch_falls_back_to_auto_discovery_respecting_mode(tmp_path: Path) -> None:
+def test_pretask_legacy_direct_mode_prefers_official_launcher(tmp_path: Path) -> None:
     manager = _StubLifecycleManager()
     launcher_path = tmp_path / "Launcher.exe"
     direct_path = tmp_path / "SilverPalaceClient.exe"
@@ -107,7 +111,33 @@ def test_pretask_launch_falls_back_to_auto_discovery_respecting_mode(tmp_path: P
         discover_fn=lambda _region: {"launcher": launcher_path, "direct_exe": direct_path},
     )
     assert code == 0
-    assert manager.calls[0]["exe_path"] == str(direct_path)
+    assert manager.calls[0]["exe_path"] == str(launcher_path)
+
+
+@pytest.mark.parametrize("region", list(ServerRegion))
+def test_pretask_only_targets_selected_region(
+    region: ServerRegion, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agent.lifecycle import launcher_helper
+
+    seen = []
+
+    def find_window(names, *, install_root):
+        seen.append((names, install_root))
+        return None
+
+    monkeypatch.setattr(launcher_helper, "find_launcher_window", find_window)
+    manager = _StubLifecycleManager()
+    code = agent_main.run_pretask_launch_game(
+        json.dumps({"LaunchGamePCServer": region.value, "ExePath": str(tmp_path / "Launcher.exe")}),
+        config_path=tmp_path / "servers.json",
+        manager_factory=lambda: manager,
+    )
+    assert code == 0
+    tick = manager.calls[0]["launcher_tick"]
+    assert callable(tick)
+    tick()
+    assert seen == [((f"SilverPalaceLauncher{region.value}.exe",), tmp_path.resolve())]
 
 
 def test_pretask_launch_failure_cases_return_two(tmp_path: Path) -> None:

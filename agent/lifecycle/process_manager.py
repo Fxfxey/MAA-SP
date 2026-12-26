@@ -6,12 +6,13 @@ import ctypes
 import ctypes.wintypes as wt
 import subprocess
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from agent.core.logging_utils import create_logger
+from agent.lifecycle.server_profile import DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL
 from agent.lifecycle.window_filter import (
     GAME_WINDOW_TITLES,
     WindowCandidate,
@@ -50,6 +51,8 @@ class ProcessBackend(Protocol):
     def launch(self, exe_path: Path, args: Sequence[str] = ()) -> int: ...
 
     def list_windows(self) -> list[WindowCandidate]: ...
+
+    def window_executable(self, hwnd: int) -> Path | None: ...
 
     def find_pids_by_name(self, process_name: str) -> list[int]: ...
 
@@ -92,7 +95,7 @@ class Win32ProcessBackend:
 
     def launch(self, exe_path: Path, args: Sequence[str] = ()) -> int:
         if not exe_path.exists():
-            raise LifecycleError(f"可执行文件不存在: {exe_path}")
+            raise LifecycleError(f"可执行文件不存在: {exe_path.name}")
         try:
             proc = subprocess.Popen(
                 [str(exe_path), *args],
@@ -100,7 +103,7 @@ class Win32ProcessBackend:
             )
             return proc.pid
         except OSError as exc:
-            raise LifecycleError(f"启动程序失败 ({exe_path.name}): {exc}") from exc
+            raise LifecycleError(f"启动程序失败 ({exe_path.name})，系统错误码 {exc.errno}") from exc
 
     def list_windows(self) -> list[WindowCandidate]:
         user32 = self._user32
@@ -134,6 +137,11 @@ class Win32ProcessBackend:
 
         user32.EnumWindows(callback, 0)
         return results
+
+    def window_executable(self, hwnd: int) -> Path | None:
+        from agent.lifecycle.launcher_helper import window_executable
+
+        return window_executable(hwnd)
 
     def find_pids_by_name(self, process_name: str) -> list[int]:
         try:
@@ -192,40 +200,72 @@ class GameLifecycleManager:
         *,
         expected_title: str | Sequence[str] = GAME_WINDOW_TITLES,
         expected_class: str | None = None,
-        timeout_sec: float = 60.0,
+        timeout_sec: float = 120.0,
         poll_interval_sec: float = 1.0,
+        launcher_tick: Callable[[], bool] | None = None,
+        launcher_tick_interval_sec: float = 3.0,
     ) -> LaunchResult:
         """Reuse an already-open game window or launch exe_path and wait for window readiness."""
-        existing = select_game_window(
-            self._backend.list_windows(),
-            expected_title=expected_title,
-            expected_class=expected_class,
-        )
+        exe_path = validate_executable_path(raw_exe_path)
+
+        def matching_window() -> WindowCandidate | None:
+            matches = [
+                win
+                for win in self._backend.list_windows()
+                if select_game_window(
+                    [win], expected_title=expected_title, expected_class=expected_class
+                )
+            ]
+            if not matches:
+                return None
+            if len(matches) != 1:
+                raise LifecycleError("存在多个游戏窗口，无法安全确定目标服务器")
+            window = matches[0]
+            image = self._backend.window_executable(window.hwnd)
+            if image is None or image.resolve() not in {
+                (exe_path.parent / layout).resolve()
+                for layout in (DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL)
+            }:
+                raise LifecycleError("无法确认游戏窗口属于所选启动器，请核对服务器及安装目录")
+            return window
+
+        existing = matching_window()
         if existing is not None:
             self._logger.info("检测到游戏窗口已在运行 (HWND=%d)，跳过重复启动。", existing.hwnd)
             return LaunchResult(window=existing, launched_new_process=False, pid=None)
 
-        exe_path = validate_executable_path(raw_exe_path)
         pid = self._backend.launch(exe_path)
         self._logger.info("已启动程序 %s (PID=%d)，等待游戏窗口就绪。", exe_path.name, pid)
 
-        deadline = self._backend.monotonic() + timeout_sec
+        now = self._backend.monotonic()
+        deadline = now + timeout_sec
+        next_tick_at = now
         while True:
-            matched = select_game_window(
-                self._backend.list_windows(),
-                expected_title=expected_title,
-                expected_class=expected_class,
-            )
+            matched = matching_window()
             if matched is not None:
                 self._logger.info("游戏窗口已就绪 (HWND=%d)。", matched.hwnd)
                 return LaunchResult(window=matched, launched_new_process=True, pid=pid)
-            if self._backend.monotonic() >= deadline:
+
+            now = self._backend.monotonic()
+            if now >= deadline:
                 title_desc = (
                     expected_title
                     if isinstance(expected_title, str)
                     else " / ".join(expected_title)
                 )
                 raise LifecycleError(f"等待游戏窗口 '{title_desc}' 就绪超时 ({timeout_sec:.0f}s)")
+
+            if launcher_tick is not None and now >= next_tick_at:
+                try:
+                    if launcher_tick():
+                        launcher_tick = None
+                except Exception as exc:
+                    launcher_tick = None
+                    self._logger.warning(
+                        "启动器自动操作已停止 (%s)，等待手动启动游戏。", type(exc).__name__
+                    )
+                next_tick_at = self._backend.monotonic() + launcher_tick_interval_sec
+
             self._backend.sleep(poll_interval_sec)
 
     def close_game(

@@ -21,6 +21,7 @@ from agent.lifecycle.server_profile import (
     ServerRegion,
     discover_server_executables,
     parse_server_region,
+    resolve_launcher_exe_path,
 )
 from agent.lifecycle.window_filter import GAME_WINDOW_TITLES, validate_executable_path
 
@@ -111,39 +112,45 @@ def _resolve_pretask_exe_path(
 ) -> Path:
     logger = create_logger("maa_sp.main")
 
+    if launch_mode == "directexe":
+        logger.warning("旧版直启配置已转为官方启动器模式。")
+
     # 1. Explicit UI option input
     option_exe = _extract_option_exe_path(options, region)
     if option_exe:
-        return validate_executable_path(option_exe)
+        return resolve_launcher_exe_path(validate_executable_path(option_exe), region)
 
     # 2. Saved ServerConfigStore profile
     store = ServerConfigStore(config_path)
     _, profiles = store.load_all()
     stored_exe = profiles[region].exe_path.strip()
     if stored_exe:
-        return validate_executable_path(stored_exe)
+        return resolve_launcher_exe_path(validate_executable_path(stored_exe), region)
 
-    # 3. Auto-discovery across standard install locations
+    # 3. Auto-discovery across standard install locations (always prefer official launcher)
     discovered = discover_fn(region)
-    preferred_key = "direct_exe" if launch_mode == "directexe" else "launcher"
-    fallback_key = "launcher" if preferred_key == "direct_exe" else "direct_exe"
-
-    if preferred_key in discovered:
-        logger.info("自动发现 %s 客户端路径 (%s)。", region.value, preferred_key)
-        return discovered[preferred_key]
-    if fallback_key in discovered:
-        logger.warning(
-            "未找到 %s 对应模式可执行文件 (%s)，回退使用 %s。",
-            region.value,
-            preferred_key,
-            fallback_key,
-        )
-        return discovered[fallback_key]
+    if "launcher" in discovered:
+        logger.info("自动发现 %s 官方启动器路径。", region.value)
+        return resolve_launcher_exe_path(discovered["launcher"], region)
+    if "direct_exe" in discovered:
+        return resolve_launcher_exe_path(discovered["direct_exe"], region)
 
     raise LifecycleError(
         f"未找到 {DEFAULT_PROFILES[region].display_name}({region.value}) 的启动器或游戏可执行文件，"
         "请在任务选项中手动选择 .exe 路径。"
     )
+
+
+def _default_launcher_tick_for_region(region: ServerRegion, exe_path: Path) -> Callable[[], bool]:
+    from functools import partial
+
+    from agent.lifecycle.launcher_helper import LauncherAutoStarter, find_launcher_window
+
+    name = DEFAULT_PROFILES[region].launcher_process_name
+    if not name:
+        raise LifecycleError("未配置对应服务器的启动器进程名")
+    find_window = partial(find_launcher_window, install_root=exe_path.parent.resolve())
+    return LauncherAutoStarter(process_names=(name,), find_window_fn=find_window).tick
 
 
 def run_pretask_launch_game(
@@ -152,6 +159,9 @@ def run_pretask_launch_game(
     config_path: Path | None = None,
     manager_factory: Callable[[], GameLifecycleManager] = GameLifecycleManager,
     discover_fn: Callable[[ServerRegion], dict[str, Path]] = discover_server_executables,
+    launcher_tick_factory: Callable[[ServerRegion, Path], Callable[[], bool]] | None = (
+        _default_launcher_tick_for_region
+    ),
 ) -> int:
     """Execute ProjectInterface v2 LaunchGamePC pretask."""
     logger = create_logger("maa_sp.main")
@@ -186,12 +196,17 @@ def run_pretask_launch_game(
             discover_fn=discover_fn,
         )
         profile = DEFAULT_PROFILES[region]
+        tick_fn = launcher_tick_factory(region, exe_path) if launcher_tick_factory else None
         manager = manager_factory()
         result = manager.launch_and_wait(
             str(exe_path),
             expected_title=GAME_WINDOW_TITLES,
             expected_class=profile.window_class,
+            launcher_tick=tick_fn,
         )
+    except OSError as exc:
+        logger.error("LaunchGamePC 无法核对安装路径，系统错误码 %s。", exc.errno)
+        return 2
     except (ValueError, ConfigError, LifecycleError) as exc:
         logger.error("LaunchGamePC 执行失败: %s", exc)
         return 2

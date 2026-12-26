@@ -12,6 +12,7 @@ from agent.lifecycle.server_profile import (
     ServerRegion,
     discover_server_executables,
     parse_server_region,
+    resolve_launcher_exe_path,
 )
 
 
@@ -102,6 +103,39 @@ def test_discover_server_executables_accepts_direct_server_dir_and_empty(tmp_pat
         include_default_roots=False,
     )
     assert found == {"launcher": launcher}
+
+
+def test_launcher_redirect_is_limited_to_selected_installation(tmp_path: Path) -> None:
+    root = tmp_path / "SilverPalaceLauncherCN"
+    client = root / "Silver Palace" / "SilverPalaceClient.exe"
+    client.parent.mkdir(parents=True)
+    other = root / "SilverPalaceLauncherGlobal.exe"
+    other.touch()
+    (tmp_path / "Launcher.exe").touch()
+    with pytest.raises(ValueError, match="启动器"):
+        resolve_launcher_exe_path(client, ServerRegion.CN)
+    launcher = root / "Launcher.exe"
+    launcher.touch()
+    assert resolve_launcher_exe_path(client, ServerRegion.CN) == launcher
+    with pytest.raises(ValueError, match="服务器"):
+        resolve_launcher_exe_path(launcher, ServerRegion.GLOBAL)
+    with pytest.raises(ValueError, match="服务器"):
+        resolve_launcher_exe_path(other, ServerRegion.CN)
+
+
+def test_nonstandard_client_never_falls_back_to_unrelated_launcher(tmp_path: Path) -> None:
+    (tmp_path / "Launcher.exe").touch()
+    with pytest.raises(ValueError, match="非标准"):
+        resolve_launcher_exe_path(tmp_path / "SilverPalaceClient.exe", ServerRegion.CN)
+
+
+def test_launcher_redirect_from_shipping_path(tmp_path: Path) -> None:
+    launcher = tmp_path / "SilverPalaceLauncherGlobal.exe"
+    launcher.touch()
+    shipping = (
+        tmp_path / "Silver Palace/SilverPalace/Binaries/Win64/SilverPalaceClient-Win64-Shipping.exe"
+    )
+    assert resolve_launcher_exe_path(shipping, ServerRegion.GLOBAL) == launcher
 
 
 def test_server_config_store_switch_and_independent_paths(tmp_path: Path) -> None:

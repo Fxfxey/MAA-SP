@@ -51,10 +51,6 @@
                 {
                     "name": "Launcher",
                     "label": "$option.LaunchGamePCMode.cases.Launcher.label"
-                },
-                {
-                    "name": "DirectExe",
-                    "label": "$option.LaunchGamePCMode.cases.DirectExe.label"
                 }
             ],
             "default_case": "Launcher"

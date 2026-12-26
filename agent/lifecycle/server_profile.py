@@ -12,9 +12,16 @@ from pathlib import Path
 from typing import Any
 
 from agent.core.config import load_json_config, save_json_config_atomic
+from agent.core.logging_utils import create_logger
 from agent.lifecycle.window_filter import GAME_WINDOW_TITLE, validate_executable_path
 
 ROOT_LAUNCHER_EXE = "Launcher.exe"
+DIRECT_CLIENT_EXE_NAMES: frozenset[str] = frozenset(
+    {
+        "silverpalaceclient.exe",
+        "silverpalaceclient-win64-shipping.exe",
+    }
+)
 DIRECT_BOOTSTRAP_REL = Path("Silver Palace") / "SilverPalaceClient.exe"
 DIRECT_SHIPPING_REL = (
     Path("Silver Palace")
@@ -169,6 +176,29 @@ def discover_server_executables(
         if matched:
             return matched
     return {}
+
+
+def resolve_launcher_exe_path(exe_path: Path, region: ServerRegion) -> Path:
+    """Resolve a legacy client path only within its known installation layout."""
+    parts = {part.casefold() for part in exe_path.parts}
+    for other, folder in SERVER_FOLDER_NAMES.items():
+        if other != region and {folder.casefold(), f"{folder}.exe".casefold()} & parts:
+            raise ValueError("程序路径与所选服务器不一致，请检查启动器配置")
+    if exe_path.name.lower() not in DIRECT_CLIENT_EXE_NAMES:
+        return exe_path
+
+    for layout in (DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL):
+        suffix = exe_path.parts[-len(layout.parts) :]
+        if tuple(p.casefold() for p in suffix) == tuple(p.casefold() for p in layout.parts):
+            root = exe_path.parents[len(layout.parts) - 1]
+            break
+    else:
+        raise ValueError("无法从非标准客户端目录确定启动器，请手动配置官方启动器")
+    launcher = _probe_install_dir(root, DEFAULT_PROFILES[region]).get("launcher")
+    if launcher is None:
+        raise ValueError("未在客户端安装目录找到对应服务器的启动器，请手动配置官方启动器")
+    create_logger("maa_sp.server_profile").info("已将旧版客户端路径切换为对应服的官方启动器。")
+    return launcher
 
 
 def _default_config_dict() -> dict[str, Any]:

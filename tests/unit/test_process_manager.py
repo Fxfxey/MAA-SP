@@ -11,6 +11,7 @@ import pytest
 
 from agent.lifecycle.actions import CloseGamePCAction
 from agent.lifecycle.process_manager import GameLifecycleManager, LifecycleError
+from agent.lifecycle.server_profile import DIRECT_SHIPPING_REL
 from agent.lifecycle.window_filter import WindowCandidate
 
 
@@ -39,6 +40,9 @@ class FakeProcessBackend:
         self._snapshot_idx += 1
         return list(self._snapshots[idx])
 
+    def window_executable(self, hwnd: int) -> Path | None:
+        return self.launched[0].parent / DIRECT_SHIPPING_REL if self.launched else None
+
     def find_pids_by_name(self, process_name: str) -> list[int]:
         return list(self._pids_by_name.get(process_name, []))
 
@@ -61,13 +65,34 @@ def _game_win(hwnd: int = 100, title: str = "SilverPalace") -> WindowCandidate:
     return WindowCandidate(hwnd=hwnd, title=title, class_name="UnrealWindow", visible=True)
 
 
-def test_launch_reuses_existing_window() -> None:
+def test_launch_reuses_existing_window(monkeypatch: pytest.MonkeyPatch) -> None:
     backend = FakeProcessBackend([[_game_win(101, title="Silver Palace")]])
+    expected = Path(r"D:\Games\SilverPalace") / DIRECT_SHIPPING_REL
+    monkeypatch.setattr(backend, "window_executable", lambda hwnd: expected)
     manager = GameLifecycleManager(backend=backend)
     result = manager.launch_and_wait(r"D:\Games\SilverPalace\launcher.exe")
     assert result.launched_new_process is False
     assert result.window.hwnd == 101
     assert backend.launched == []
+
+
+@pytest.mark.parametrize("image", [None, Path("Global") / DIRECT_SHIPPING_REL])
+@pytest.mark.parametrize("preexisting", [True, False])
+def test_launch_rejects_unverified_or_other_server(
+    image: Path | None, preexisting: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend = FakeProcessBackend([[_game_win()]] if preexisting else [[], [_game_win()]])
+    monkeypatch.setattr(backend, "window_executable", lambda hwnd: image)
+    with pytest.raises(LifecycleError, match="所选启动器"):
+        GameLifecycleManager(backend).launch_and_wait("CN/Launcher.exe")
+    assert len(backend.launched) == (0 if preexisting else 1)
+
+
+def test_launch_rejects_multiple_game_windows() -> None:
+    backend = FakeProcessBackend([[_game_win(1), _game_win(2)]])
+    with pytest.raises(LifecycleError, match="多个游戏窗口"):
+        GameLifecycleManager(backend).launch_and_wait("Launcher.exe")
+    assert not backend.launched
 
 
 def test_launch_waits_until_window_appears() -> None:
@@ -93,6 +118,31 @@ def test_launch_timeout_raises_lifecycle_error() -> None:
             timeout_sec=2.0,
             poll_interval_sec=1.0,
         )
+
+
+def test_launcher_clicks_only_once_even_if_game_is_slow() -> None:
+    backend = FakeProcessBackend([[]] * 15 + [[_game_win()]])
+    calls = []
+
+    def tick() -> bool:
+        calls.append(backend.monotonic())
+        return len(calls) >= 2
+
+    result = GameLifecycleManager(backend).launch_and_wait("Launcher.exe", launcher_tick=tick)
+    assert result.window.hwnd == 100
+    assert calls == [0, 3]
+
+
+def test_launcher_failure_stops_auto_clicking() -> None:
+    backend = FakeProcessBackend([[]] * 6 + [[_game_win()]])
+    calls = []
+
+    def tick() -> bool:
+        calls.append(backend.monotonic())
+        raise OSError("capture failed")
+
+    GameLifecycleManager(backend).launch_and_wait("Launcher.exe", launcher_tick=tick)
+    assert calls == [0]
 
 
 def test_close_game_graceful_success() -> None:
