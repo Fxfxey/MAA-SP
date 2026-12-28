@@ -5,6 +5,7 @@ docs/
 
 # Reference / local binary artifacts (do not commit)
 MaaEnd/
+/ok-sp/
 SilverPalace-*.exe
 
 # Python / uv
