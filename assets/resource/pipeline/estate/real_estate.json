@@ -1,0 +1,359 @@
+{
+    "RealEstateEntry": {
+        "next": [
+            "RealEstateAssistReportPopup",
+            "__RealEstateLeaveOverview",
+            "RealEstateInPage",
+            "RealEstateOpenFromMenu",
+            "[JumpBack]SceneDismissRewardOnce",
+            "[JumpBack]SceneCollectMonthlyOnce",
+            "[JumpBack]__SceneWorldCandidate"
+        ]
+    },
+    "__RealEstateMenuLabel": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "地产"
+                ],
+                "roi": [
+                    850,
+                    340,
+                    110,
+                    90
+                ]
+            }
+        }
+    },
+    "RealEstateOpenFromMenu": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["__RealEstateMenuLabel", "SceneInMenu"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "RealEstateAssistReportPopup",
+            "RealEstateInPage"
+        ]
+    },
+    "RealEstateAssistReportPopup": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "协助报告"
+                ],
+                "roi": [
+                    520,
+                    125,
+                    240,
+                    65
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "RealEstateClickReportOneKeyAssist",
+            "RealEstateClickReportClose"
+        ]
+    },
+    "RealEstateClickReportOneKeyAssist": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键协助"
+                ],
+                "roi": [
+                    675,
+                    615,
+                    260,
+                    75
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "[JumpBack]SceneDismissRewardOnce",
+            "RealEstateInPage"
+        ]
+    },
+    "RealEstateClickReportClose": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "关闭"
+                ],
+                "roi": [
+                    345,
+                    615,
+                    260,
+                    75
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "RealEstateInPage"
+        ]
+    },
+    "RealEstateInPage": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "城市地产"
+                ],
+                "roi": [
+                    50,
+                    15,
+                    140,
+                    50
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "RealEstateAssistReportPopup",
+            "RealEstateClickClaimable",
+            "RealEstateConfirmClaimed"
+        ]
+    },
+    "RealEstateClickClaimable": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "当前可领取",
+                    "已达上限"
+                ],
+                "roi": [
+                    155,
+                    50,
+                    175,
+                    60
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "[JumpBack]SceneDismissRewardOnce",
+            "RealEstateConfirmClaimed"
+        ]
+    },
+    "RealEstateConfirmClaimed": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "可领取收益"
+                ],
+                "roi": [
+                    115,
+                    55,
+                    215,
+                    45
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "RealEstateAfterClaim"
+        ]
+    },
+    "RealEstateAfterClaim": {
+        "next": [
+            "RealEstateCheckAssistBadge"
+        ]
+    },
+    "RealEstateCheckAssistBadge": {
+        "next": [
+            "RealEstateClickCompletedAssistBubble",
+            "RealEstateBadgeUnassigned",
+            "RealEstateDone"
+        ]
+    },
+    "RealEstateClickCompletedAssistBubble": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "协助完成",
+                    "可领取奖励"
+                ],
+                "roi": [
+                    985,
+                    65,
+                    285,
+                    85
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "RealEstateAssistReportPopup"
+        ]
+    },
+    "RealEstateBadgeUnassigned": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "0/"
+                ],
+                "roi": [
+                    1185,
+                    105,
+                    85,
+                    50
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1195,
+                    85,
+                    65,
+                    55
+                ]
+            }
+        },
+        "next": [
+            "RealEstateInAssistOverview"
+        ]
+    },
+    "RealEstateInAssistOverview": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "协助总览"
+                ],
+                "roi": [
+                    45,
+                    30,
+                    150,
+                    50
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "RealEstateAssistFull",
+            "RealEstateOverviewOneKeyAssist",
+            "RealEstateDone"
+        ]
+    },
+    "RealEstateOverviewOneKeyAssist": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键协助",
+                    "一键选择",
+                    "一键派遣"
+                ],
+                "roi": [
+                    800,
+                    540,
+                    460,
+                    160
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "RealEstateAssistFull"
+        ]
+    },
+    "RealEstateAssistFull": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "已达到协助上限"
+                ],
+                "roi": [
+                    1040,
+                    75,
+                    220,
+                    45
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "RealEstateDone"
+        ]
+    },
+    "__RealEstateLeaveOverview": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["CommonClickHomeButton", "RealEstateInAssistOverview"],
+                "box_index": 0
+            }
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["RealEstateOpenFromMenu", "[JumpBack]__SceneWorldCandidate"]
+    },
+    "RealEstateDone": {
+        "next": [
+            "__RealEstateReturnHome"
+        ]
+    },
+    "__RealEstateReturnHome": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["CommonClickHomeButton", "RealEstateInPage"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {"target": true}
+        },
+        "next": ["SceneInMenu", "SceneRewardWorldReady"]
+    }
+}

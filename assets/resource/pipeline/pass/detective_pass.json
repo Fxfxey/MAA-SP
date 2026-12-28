@@ -1,0 +1,483 @@
+{
+    "DetectivePassEntry": {
+        "next": [
+            "DetectivePassInRecord",
+            "DetectivePassInChronicle",
+            "DetectivePassOpenFromMenu",
+            "[JumpBack]SceneDismissRewardOnce",
+            "[JumpBack]SceneCollectMonthlyOnce",
+            "[JumpBack]__SceneWorldCandidate"
+        ]
+    },
+    "__DetectivePassMenuLabel": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "侦探行令"
+                ],
+                "roi": [
+                    925,
+                    255,
+                    110,
+                    95
+                ]
+            }
+        }
+    },
+    "DetectivePassOpenFromMenu": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["__DetectivePassMenuLabel", "SceneInMenu"], "box_index": 0}
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "DetectivePassInRecord",
+            "DetectivePassInChronicle"
+        ]
+    },
+    "DetectivePassInRecord": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "行录"
+                ],
+                "roi": [
+                    50,
+                    35,
+                    110,
+                    40
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "DetectivePassSwitchToChronicle"
+        ]
+    },
+    "DetectivePassSwitchToChronicle": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "pass/tab_chronicle.png"
+                ],
+                "roi": [
+                    560,
+                    15,
+                    70,
+                    55
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "DetectivePassInChronicle"
+        ]
+    },
+    "DetectivePassInChronicle": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "纪事"
+                ],
+                "roi": [
+                    50,
+                    35,
+                    110,
+                    40
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "DetectivePassClaimChronicle",
+            "DetectivePassClaimChronicleRow",
+            "DetectivePassSwitchWeekly",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassClaimChronicle": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键收取",
+                    "一键领取"
+                ],
+                "roi": [
+                    805,
+                    610,
+                    270,
+                    80
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                260,
+                220,
+                960,
+                470
+            ]
+        },
+        "next": [
+            "[JumpBack]SceneDismissRewardOnce",
+            "__DetectivePassDailyCollected"
+        ]
+    },
+    "__DetectivePassDailyCollected": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["DetectivePassClaimChronicle"]}
+        },
+        "inverse": true,
+        "next": [
+            "DetectivePassSwitchWeekly",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassClaimChronicleRow": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "^领取$"
+                ],
+                "roi": [
+                    1020,
+                    235,
+                    200,
+                    370
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                1020,
+                235,
+                200,
+                370
+            ]
+        },
+        "next": [
+            "[JumpBack]SceneDismissRewardOnce",
+            "__DetectivePassRowChanged"
+        ]
+    },
+    "__DetectivePassRowChanged": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^领取$"],
+                "roi": "DetectivePassClaimChronicleRow",
+                "roi_offset": [-15, -12, 30, 24]
+            }
+        },
+        "inverse": true,
+        "next": [
+            "DetectivePassClaimChronicleRow",
+            "DetectivePassSwitchWeekly",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassSwitchWeekly": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "本周纪事"
+                ],
+                "roi": [
+                    70,
+                    340,
+                    160,
+                    70
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                260,
+                220,
+                960,
+                470
+            ]
+        },
+        "next": ["__DetectivePassWeeklyReady"]
+    },
+    "__DetectivePassWeeklyHighlight": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "method": 6,
+                "lower": [[130]],
+                "upper": [[255]],
+                "count": 961,
+                "roi": [185, 354, 60, 32]
+            }
+        }
+    },
+    "__DetectivePassWeeklyReady": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["__DetectivePassWeeklyHighlight", "DetectivePassSwitchWeekly", "DetectivePassInChronicle"]}
+        },
+        "next": [
+            "DetectivePassClaimWeekly",
+            "DetectivePassSwitchSeason",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassClaimWeekly": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键收取",
+                    "一键领取"
+                ],
+                "roi": [
+                    805,
+                    610,
+                    270,
+                    80
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                260,
+                220,
+                960,
+                470
+            ]
+        },
+        "next": [
+            "[JumpBack]SceneDismissRewardOnce",
+            "__DetectivePassWeeklyCollected"
+        ]
+    },
+    "__DetectivePassWeeklyCollected": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["DetectivePassClaimWeekly"]}
+        },
+        "inverse": true,
+        "next": [
+            "DetectivePassSwitchSeason",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassSwitchSeason": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "本期纪事"
+                ],
+                "roi": [
+                    70,
+                    405,
+                    160,
+                    70
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                260,
+                220,
+                960,
+                470
+            ]
+        },
+        "next": ["__DetectivePassSeasonReady"]
+    },
+    "__DetectivePassSeasonHighlight": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "method": 6,
+                "lower": [[130]],
+                "upper": [[255]],
+                "count": 961,
+                "roi": [185, 418, 60, 32]
+            }
+        }
+    },
+    "__DetectivePassSeasonReady": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["__DetectivePassSeasonHighlight", "DetectivePassSwitchSeason", "DetectivePassInChronicle"]}
+        },
+        "next": [
+            "DetectivePassClaimSeason",
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassClaimSeason": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键收取",
+                    "一键领取"
+                ],
+                "roi": [
+                    805,
+                    610,
+                    270,
+                    80
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                260,
+                220,
+                960,
+                470
+            ]
+        },
+        "next": [
+            "[JumpBack]SceneDismissRewardOnce",
+            "__DetectivePassSeasonCollected"
+        ]
+    },
+    "__DetectivePassSeasonCollected": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["DetectivePassClaimSeason"]}
+        },
+        "inverse": true,
+        "next": [
+            "DetectivePassSwitchToRecord"
+        ]
+    },
+    "DetectivePassSwitchToRecord": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "pass/tab_record.png"
+                ],
+                "roi": [
+                    500,
+                    15,
+                    70,
+                    55
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                805,
+                610,
+                270,
+                80
+            ]
+        },
+        "next": ["__DetectivePassRecordReady"]
+    },
+    "__DetectivePassRecordReady": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["DetectivePassInRecord"]}
+        },
+        "next": [
+            "DetectivePassClaimRecord",
+            "DetectivePassDone"
+        ]
+    },
+    "DetectivePassClaimRecord": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "一键收取",
+                    "一键领取"
+                ],
+                "roi": [
+                    805,
+                    610,
+                    270,
+                    80
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "[JumpBack]SceneDismissRewardOnce",
+            "__DetectivePassRecordCollected"
+        ]
+    },
+    "__DetectivePassRecordCollected": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["DetectivePassClaimRecord"]}
+        },
+        "inverse": true,
+        "next": ["DetectivePassDone"]
+    },
+    "DetectivePassDone": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["CommonClickHomeButton", "DetectivePassInRecord"], "box_index": 0}
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["SceneInMenu", "SceneRewardWorldReady"]
+    }
+}

@@ -1,0 +1,81 @@
+{
+    "interface_version": 2,
+    "name": "MAA-SP",
+    "version": "0.1.0-beta.1",
+    "license": "AGPL-3.0",
+    "languages": {
+        "zh_cn": "locales/interface/zh_cn.json"
+    },
+    "controller": [
+        {
+            "name": "Win32-Front",
+            "label": "$controller.Win32-Front.label",
+            "description": "$controller.Win32-Front.description",
+            "type": "Win32",
+            "permission_required": true,
+            "win32": {
+                "class_regex": "^UnrealWindow$",
+                "window_regex": "^(Silver\\s*Palace|白银之城)\\s*$",
+                "screencap": "PrintWindow",
+                "mouse": "Seize",
+                "keyboard": "Seize"
+            }
+        }
+    ],
+    "resource": [
+        {
+            "name": "CN",
+            "label": "$resource.CN.label",
+            "path": [
+                "./resource"
+            ]
+        },
+        {
+            "name": "Global",
+            "label": "$resource.Global.label",
+            "path": [
+                "./resource",
+                "./resource_global"
+            ]
+        }
+    ],
+    "agent": [
+        {
+            "child_exec": "uv",
+            "child_args": [
+                "run",
+                "--project",
+                "..",
+                "python",
+                "-m",
+                "agent.main"
+            ]
+        }
+    ],
+    "group": [
+        {
+            "name": "game_launch",
+            "label": "$group.game_launch.label",
+            "default_expand": true
+        },
+        {
+            "name": "daily_rewards",
+            "label": "$group.daily_rewards.label",
+            "default_expand": true
+        },
+        {
+            "name": "city_trends",
+            "label": "$group.city_trends.label",
+            "default_expand": true
+        }
+    ],
+    "task": [],
+    "import": [
+        "tasks/pretasks/LaunchGamePC.json",
+        "tasks/EnterWorld.json",
+        "tasks/CityRoaming.json",
+        "tasks/DetectivePass.json",
+        "tasks/RealEstate.json",
+        "tasks/preset/DailyRewardsOnly.json"
+    ]
+}

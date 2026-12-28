@@ -1,0 +1,64 @@
+{
+    "task": [
+        {
+            "name": "RealEstate",
+            "label": "$task.RealEstate.label",
+            "entry": "RealEstateEntry",
+            "description": "$task.RealEstate.description",
+            "group": [
+                "city_trends"
+            ],
+            "controller": [
+                "Win32-Front"
+            ],
+            "option": [
+                "RealEstateAutoAssist"
+            ]
+        }
+    ],
+    "option": {
+        "RealEstateAutoAssist": {
+            "type": "switch",
+            "label": "$option.RealEstateAutoAssist.label",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "RealEstateAssistReportPopup": {
+                            "next": [
+                                "RealEstateClickReportOneKeyAssist",
+                                "RealEstateClickReportClose"
+                            ]
+                        },
+                        "RealEstateAfterClaim": {
+                            "next": [
+                                "RealEstateCheckAssistBadge"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "RealEstateInAssistOverview": {
+                            "next": [
+                                "__RealEstateLeaveOverview"
+                            ]
+                        },
+                        "RealEstateAssistReportPopup": {
+                            "next": [
+                                "RealEstateClickReportClose"
+                            ]
+                        },
+                        "RealEstateAfterClaim": {
+                            "next": [
+                                "RealEstateDone"
+                            ]
+                        }
+                    }
+                }
+            ],
+            "default_case": "No"
+        }
+    }
+}

@@ -1,0 +1,187 @@
+{
+    "CityRoamingEntry": {
+        "next": [
+            "CityRoamingInPage",
+            "CityRoamingFromTraining",
+            "CityRoamingOpenFromMenu",
+            "[JumpBack]SceneDismissRewardOnce",
+            "[JumpBack]SceneCollectMonthlyOnce",
+            "[JumpBack]__SceneWorldCandidate"
+        ]
+    },
+    "__CityRoamingMenuLabel": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "待办事项"
+                ],
+                "roi": [
+                    325,
+                    255,
+                    100,
+                    95
+                ]
+            }
+        }
+    },
+    "CityRoamingOpenFromMenu": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["__CityRoamingMenuLabel", "SceneInMenu"], "box_index": 0}
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "CityRoamingInPage",
+            "CityRoamingFromTraining"
+        ]
+    },
+    "__CityRoamingTrainingTitle": {
+        "recognition": {
+            "type": "OCR",
+            "param": {"expected": ["^历练$"], "roi": [50, 35, 130, 45]}
+        }
+    },
+    "__CityRoamingTab": {
+        "recognition": {
+            "type": "OCR",
+            "param": {"expected": ["^城中漫游$"], "roi": [192, 130, 130, 56]}
+        }
+    },
+    "CityRoamingFromTraining": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["__CityRoamingTab", "__CityRoamingTrainingTitle"], "box_index": 0}
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["CityRoamingInPage"]
+    },
+    "CityRoamingInPage": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "城中漫游"
+                ],
+                "roi": [
+                    50,
+                    35,
+                    130,
+                    45
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "CityRoamingClaimTaskRow",
+            "CityRoamingClaimProgressGift",
+            "CityRoamingDone"
+        ]
+    },
+    "CityRoamingClaimTaskRow": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "^领取$"
+                ],
+                "roi": [
+                    935,
+                    180,
+                    190,
+                    425
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                190,
+                180,
+                940,
+                430
+            ]
+        },
+        "next": [
+            "[JumpBack]SceneDismissRewardOnce",
+            "__CityRoamingRowChanged"
+        ]
+    },
+    "__CityRoamingRowChanged": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^领取$"],
+                "roi": "CityRoamingClaimTaskRow",
+                "roi_offset": [-20, -15, 40, 30]
+            }
+        },
+        "inverse": true,
+        "next": ["CityRoamingInPage"]
+    },
+    "CityRoamingClaimProgressGift": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "roaming/claimable_gift.png"
+                ],
+                "roi": [
+                    190,
+                    200,
+                    60,
+                    295
+                ],
+                "threshold": 0.78
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                190,
+                200,
+                60,
+                295
+            ]
+        },
+        "next": [
+            "[JumpBack]SceneDismissRewardOnce",
+            "__CityRoamingGiftChanged"
+        ]
+    },
+    "__CityRoamingGiftChanged": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": ["roaming/claimable_gift.png"],
+                "roi": "CityRoamingClaimProgressGift",
+                "roi_offset": [-4, -4, 8, 8],
+                "threshold": 0.78
+            }
+        },
+        "inverse": true,
+        "next": ["CityRoamingInPage"]
+    },
+    "CityRoamingDone": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["CommonClickHomeButton", "CityRoamingInPage"], "box_index": 0}
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["SceneInMenu", "SceneRewardWorldReady"]
+    }
+}

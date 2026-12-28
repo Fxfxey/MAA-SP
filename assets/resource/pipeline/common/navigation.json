@@ -1,0 +1,262 @@
+{
+    "CommonClickCloseButton": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "common/close_btn.png"
+                ],
+                "roi": [
+                    1195,
+                    10,
+                    75,
+                    65
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        }
+    },
+    "CommonClickHomeButton": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "common/home_btn.png"
+                ],
+                "roi": [
+                    1145,
+                    10,
+                    70,
+                    65
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        }
+    },
+    "SceneCloseRewardPopup": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "点击空白区域关闭"
+                ],
+                "roi": [
+                    480,
+                    615,
+                    320,
+                    75
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        }
+    },
+    "SceneDismissRewardOnce": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["SceneCloseRewardPopup"], "box_index": 0}
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["__SceneRewardDismissed"]
+    },
+    "__SceneRewardDismissed": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["SceneCloseRewardPopup"]}
+        },
+        "inverse": true
+    },
+    "SceneClaimMonthlyCard": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "点击领取"
+                ],
+                "roi": [
+                    500,
+                    495,
+                    280,
+                    95
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        }
+    },
+    "__SceneMonthlyDays": {
+        "recognition": {
+            "type": "OCR",
+            "param": {"expected": ["^剩余天数[:：]\\s*[0-9]+$"], "roi": [560, 170, 200, 65]}
+        }
+    },
+    "SceneCollectMonthlyOnce": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["SceneClaimMonthlyCard", "__SceneMonthlyDays"], "box_index": 0}
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["[JumpBack]SceneDismissRewardOnce", "__SceneMonthlyGone"]
+    },
+    "__SceneMonthlyGone": {
+        "recognition": {
+            "type": "Or",
+            "param": {"any_of": ["SceneClaimMonthlyCard", "__SceneMonthlyDays"]}
+        },
+        "inverse": true
+    },
+    "SceneWaitLoadingExit": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "%"
+                ],
+                "roi": [
+                    1175,
+                    605,
+                    100,
+                    105
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        }
+    },
+    "SceneInMenu": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "scene/menu_logo.png"
+                ],
+                "roi": [
+                    145,
+                    155,
+                    100,
+                    85
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        }
+    },
+    "SceneEnterMenu": {
+        "next": [
+            "SceneInMenu",
+            "[JumpBack]SceneDismissRewardOnce",
+            "[JumpBack]SceneCollectMonthlyOnce",
+            "[JumpBack]SceneWaitLoadingExit",
+            "__SceneEnterMenuClickHome",
+            "__SceneWorldCandidate"
+        ]
+    },
+    "__SceneEnterMenuClickHome": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "common/home_btn.png"
+                ],
+                "roi": [
+                    1145,
+                    10,
+                    70,
+                    65
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "next": [
+            "SceneInMenu",
+            "__SceneWorldCandidate"
+        ]
+    },
+    "__SceneWorldCandidate": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^功能轮盘$"],
+                "roi": [1130, 665, 135, 45]
+            }
+        },
+        "next": ["__SceneEnterMenuPressEsc"]
+    },
+    "__SceneEnterMenuPressEsc": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^功能轮盘$"],
+                "roi": [1130, 665, 135, 45]
+            }
+        },
+        "action": {
+            "type": "ClickKey",
+            "param": {
+                "key": [
+                    27
+                ]
+            }
+        },
+        "next": [
+            "SceneInMenu"
+        ]
+    },
+    "SceneRewardWorldReady": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^功能轮盘$"],
+                "roi": [1130, 665, 135, 45]
+            }
+        }
+    },
+    "SceneReturnToWorld": {
+        "next": [
+            "[JumpBack]SceneCloseRewardPopup",
+            "[JumpBack]SceneClaimMonthlyCard",
+            "CommonClickHomeButton",
+            "__SceneReturnToWorldFromMenu"
+        ]
+    },
+    "__SceneReturnToWorldFromMenu": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "scene/menu_logo.png"
+                ],
+                "roi": [
+                    145,
+                    155,
+                    100,
+                    85
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing",
+            "param": {}
+        },
+        "next": [
+            "CommonClickCloseButton"
+        ]
+    }
+}

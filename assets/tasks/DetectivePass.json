@@ -1,0 +1,40 @@
+{
+    "task": [
+        {
+            "name": "DetectivePass",
+            "label": "$task.DetectivePass.label",
+            "entry": "DetectivePassEntry",
+            "option": ["DetectivePassScope"],
+            "description": "$task.DetectivePass.description",
+            "group": [
+                "daily_rewards"
+            ],
+            "controller": [
+                "Win32-Front"
+            ]
+        }
+    ],
+    "option": {
+        "DetectivePassScope": {
+            "type": "select",
+            "label": "$option.DetectivePassScope.label",
+            "cases": [
+                {
+                    "name": "All",
+                    "label": "$option.DetectivePassScope.All",
+                    "pipeline_override": {
+                        "DetectivePassSwitchWeekly": {"enabled": true}
+                    }
+                },
+                {
+                    "name": "Current",
+                    "label": "$option.DetectivePassScope.Current",
+                    "pipeline_override": {
+                        "DetectivePassSwitchWeekly": {"enabled": false}
+                    }
+                }
+            ],
+            "default_case": "Current"
+        }
+    }
+}
