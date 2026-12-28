@@ -237,6 +237,87 @@ def _validate_tasks_and_overrides(
             )
 
 
+def _validate_presets(
+    interface_data: dict[str, Any], imports: dict[Path, Any], errors: list[str]
+) -> None:
+    """Resolve preset entries against the interface and its imports, regardless of order."""
+    tasks: dict[str, dict[str, Any]] = {}
+    options: dict[str, Any] = {}
+    presets: list[dict[str, Any]] = []
+    for data in (interface_data, *imports.values()):
+        if not isinstance(data, dict):
+            continue
+        if isinstance(data.get("task"), list):
+            for task in data["task"]:
+                if isinstance(task, dict) and isinstance(task.get("name"), str):
+                    tasks[task["name"]] = task
+        if isinstance(data.get("option"), dict):
+            options.update(data["option"])
+        entries = data.get("preset", [])
+        if not isinstance(entries, list) or not all(isinstance(p, dict) for p in entries):
+            errors.append("preset 必须为预设对象数组")
+            continue
+        presets.extend(entries)
+
+    def reachable_options(task: dict[str, Any]) -> set[str]:
+        # Nested options may be declared under any case. Follow references only once.
+        allowed: set[str] = set()
+        pending = [task]
+        while pending:
+            owner = pending.pop()
+            if not isinstance(owner.get("option"), list):
+                continue
+            for key in owner["option"]:
+                if not isinstance(key, str) or key in allowed:
+                    continue
+                allowed.add(key)
+                definition = options.get(key)
+                if isinstance(definition, dict) and isinstance(definition.get("cases"), list):
+                    pending.extend(c for c in definition["cases"] if isinstance(c, dict))
+        return allowed
+
+    for preset in presets:
+        label = f"预设 {preset.get('name', '<unnamed>')}"
+        if not isinstance(preset.get("task"), list):
+            errors.append(f"{label} 的 task 必须为数组")
+            continue
+        seen: set[str] = set()
+        for item in preset["task"]:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+                errors.append(f"{label} 缺少有效的任务名")
+                continue
+            name = item["name"]
+            where = f"{label} 的任务 {name}"
+            if name in seen:
+                errors.append(f"{where} 重复")
+            seen.add(name)
+            if "enabled" in item and not isinstance(item["enabled"], bool):
+                errors.append(f"{where} 的 enabled 必须为布尔值")
+            if name not in tasks:
+                errors.append(f"{where} 不存在或未导入")
+                continue
+            values = item.get("option", {})
+            if not isinstance(values, dict):
+                errors.append(f"{where} 的 option 必须为对象")
+                continue
+            allowed = reachable_options(tasks[name])
+            for key, value in values.items():
+                definition = options.get(key)
+                if key not in allowed or not isinstance(definition, dict):
+                    errors.append(f"{where} 引用了未知选项 {key}")
+                    continue
+                if definition.get("type") not in ("select", "switch"):
+                    continue
+                cases = definition.get("cases")
+                available = (
+                    [c.get("name") for c in cases if isinstance(c, dict)]
+                    if isinstance(cases, list)
+                    else []
+                )
+                if not isinstance(value, str) or value not in available:
+                    errors.append(f"{where} 的选项 {key} 没有对应的 case")
+
+
 def _validate_resource_paths(
     root: Path,
     interface_data: dict[str, Any],
@@ -337,6 +418,8 @@ def validate_repo(root: Path = REPO_ROOT) -> list[str]:
             continue
         parsed_imports[import_path] = imported_data
         _collect_i18n_keys(imported_data, referenced_keys)
+
+    _validate_presets(interface_data, parsed_imports, errors)
 
     for lang, loc_data in locale_maps.items():
         missing = sorted(k for k in referenced_keys if k not in loc_data)

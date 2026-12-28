@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from tools.validate_assets import validate_repo
 
 
@@ -88,6 +90,65 @@ def _create_minimal_repo(
 
 def test_current_repo_passes_validation() -> None:
     assert validate_repo() == []
+
+
+def _repo_with_preset(root: Path, entries: list[dict[str, Any]]) -> Path:
+    repo = _create_minimal_repo(
+        root,
+        task_payload={
+            "task": [{"name": "Sample", "entry": "SampleEntry", "option": ["Assist", "Mode"]}],
+            "option": {
+                "Assist": {"type": "switch", "cases": [{"name": "No"}, {"name": "Yes"}]},
+                "Mode": {"type": "select", "cases": [{"name": "Quick", "option": ["Count"]}]},
+                "Count": {"type": "input"},
+                "OtherTaskOnly": {"type": "input"},
+            },
+        },
+    )
+    tasks = repo / "assets/tasks"
+    (tasks / "Preset.json").write_text(
+        json.dumps({"preset": [{"name": "Rewards", "task": entries}]}), encoding="utf-8"
+    )
+    (tasks / "NotImported.json").write_text(
+        json.dumps({"task": [{"name": "Hidden", "entry": "SampleEntry"}]}), encoding="utf-8"
+    )
+    iface_path = repo / "assets/interface.json"
+    iface = json.loads(iface_path.read_text(encoding="utf-8"))
+    iface["import"].insert(0, "tasks/Preset.json")
+    iface_path.write_text(json.dumps(iface), encoding="utf-8")
+    return repo
+
+
+def test_preset_can_use_later_imports_and_nested_options(tmp_path: Path) -> None:
+    options = {"Assist": "No", "Mode": "Quick", "Count": {"Count": "2"}}
+    repo = _repo_with_preset(tmp_path, [{"name": "Sample", "option": options}])
+    assert validate_repo(repo) == []
+
+
+def test_invalid_preset_container_is_rejected(tmp_path: Path) -> None:
+    repo = _create_minimal_repo(tmp_path, task_payload={"preset": {"task": []}})
+    assert any("preset" in err for err in validate_repo(repo))
+
+
+@pytest.mark.parametrize(
+    ("entries", "reason"),
+    [
+        ([{"name": "Hidden"}], "Hidden"),
+        ([{"name": "Sample", "enabled": 1}], "enabled"),
+        ([{"name": "Sample", "enabled": "false"}], "enabled"),
+        ([{"name": "Sample"}, {"name": "Sample", "enabled": False}], "重复"),
+        ([{"name": "Sample", "option": {"Missing": "No"}}], "Missing"),
+        ([{"name": "Sample", "option": {"OtherTaskOnly": {}}}], "OtherTaskOnly"),
+        ([{"name": "Sample", "option": {"Mode": "Yes"}}], "Mode"),
+        ([{"name": "Sample", "option": {"Assist": False}}], "Assist"),
+        ([{"name": "Sample", "option": {"Assist": ["No"]}}], "Assist"),
+    ],
+)
+def test_validator_rejects_invalid_preset_entries(
+    tmp_path: Path, entries: list[dict[str, Any]], reason: str
+) -> None:
+    errors = validate_repo(_repo_with_preset(tmp_path, entries))
+    assert any("Rewards" in e and reason in e for e in errors), errors
 
 
 def test_validator_catches_telemetry_and_version_mismatch(tmp_path: Path) -> None:
