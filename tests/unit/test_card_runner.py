@@ -423,6 +423,8 @@ def test_custom_action_options_ocr_bridge_and_no_global_controller_cache() -> No
 
     # End-to-end action run with a fake MaaFramework controller hitting stamina-cancel stop
     class FakeJob:
+        succeeded = True
+
         def wait(self) -> FakeJob:
             return self
 

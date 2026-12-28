@@ -94,7 +94,8 @@ class MaaControllerAdapter:
 
     def screencap_1080p(self) -> np.ndarray:
         """Capture from MaaFramework controller, validate 16:9, and normalize to 1920x1080 BGR."""
-        self._controller.post_screencap().wait()
+        if not self._controller.post_screencap().wait().succeeded:
+            raise RuntimeError("控制器截图失败，已拒绝使用上一帧缓存，停止操作")
         img = self._controller.cached_image
         if img is None or not isinstance(img, np.ndarray) or img.ndim != 3 or img.shape[2] < 3:
             raise RuntimeError("控制器截图失败，返回空图像")
@@ -209,9 +210,13 @@ class MaaControllerAdapter:
             out_path = self._debug_dir / f"{stamp}_{safe_tag}_{counter}.png"
             counter += 1
 
-        ok, encoded = cv2.imencode(".png", frame_1080p)
+        # Cover the bottom-left UID on 16:9 captures. Never alter recognition input.
+        output = frame_1080p.copy()
+        height, width = output.shape[:2]
+        output[height * 1040 // 1080 :, : (width * 240 + 1919) // 1920] = 0
+        ok, encoded = cv2.imencode(".png", output)
         if not ok:
             raise RuntimeError(f"编码调试截图 PNG 失败 (tag={safe_tag})")
         out_path.write_bytes(encoded.tobytes())
-        self._logger.info("已保存调试截图: %s", out_path)
+        self._logger.info("已保存调试截图: %s", out_path.name)
         return out_path

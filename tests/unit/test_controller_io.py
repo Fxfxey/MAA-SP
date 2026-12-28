@@ -14,6 +14,8 @@ from agent.core.coords import ResolutionError
 
 
 class _FakeJob:
+    succeeded = True
+
     def __init__(self, log: list[tuple[str, Any]], tag: str, payload: Any) -> None:
         self._log = log
         self._tag = tag
@@ -118,6 +120,21 @@ def test_screencap_rejects_empty_or_invalid_image() -> None:
         adapter_2d.screencap_1080p()
 
 
+def test_failed_capture_does_not_reuse_cached_image() -> None:
+    class FailedCapture:
+        def post_screencap(self) -> _FakeJob:
+            job = _FakeJob([], "screencap", None)
+            job.succeeded = False
+            return job
+
+        @property
+        def cached_image(self) -> np.ndarray:
+            pytest.fail("A failed request must not consult the previous image")
+
+    with pytest.raises(RuntimeError, match="缓存"):
+        MaaControllerAdapter(FailedCapture()).screencap_1080p()
+
+
 def test_screencap_rejects_non_16_9_resolution() -> None:
     ctrl = _FakeMaaController(np.zeros((1000, 1280, 3), dtype=np.uint8))
     adapter = MaaControllerAdapter(ctrl)
@@ -168,6 +185,20 @@ def test_key_down_and_key_up_direct_and_fallback() -> None:
     adapter_fallback.key_down(32)
     adapter_fallback.key_up(32)
     assert ctrl_fallback.events == [("click_key", 32)]
+
+
+@pytest.mark.parametrize("width,height", [(1280, 720), (1920, 1080), (2560, 1440)])
+def test_debug_png_masks_uid_without_changing_input(
+    tmp_path: Path, width: int, height: int
+) -> None:
+    frame = np.full((height, width, 3), 177, dtype=np.uint8)
+    adapter = MaaControllerAdapter(_FakeMaaController(None), debug_dir=tmp_path)
+    saved = adapter.save_debug_frame(frame, "popup")
+    output = cv2.imdecode(np.frombuffer(saved.read_bytes(), dtype=np.uint8), 1)
+    assert not output[height * 1050 // 1080 :, : width * 210 // 1920].any()
+    assert (frame == 177).all()
+    assert (output[: height * 95 // 100] == 177).all()
+    assert (output[:, width // 5 :] == 177).all()
 
 
 def test_save_debug_frame_unicode_path_lossless(tmp_path: Path) -> None:
