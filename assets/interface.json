@@ -1,7 +1,7 @@
 {
     "interface_version": 2,
     "name": "MAA-SP",
-    "version": "0.1.0-beta.1",
+    "version": "0.1.0-beta.2",
     "license": "AGPL-3.0",
     "languages": {
         "zh_cn": "locales/interface/zh_cn.json"
