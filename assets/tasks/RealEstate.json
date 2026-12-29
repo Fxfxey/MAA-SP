@@ -40,6 +40,11 @@
                 {
                     "name": "No",
                     "pipeline_override": {
+                        "RealEstateInAssistOverview": {
+                            "next": [
+                                "__RealEstateLeaveOverview"
+                            ]
+                        },
                         "RealEstateAssistReportPopup": {
                             "next": [
                                 "RealEstateClickReportClose"

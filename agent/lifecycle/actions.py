@@ -11,11 +11,14 @@ from maa.context import Context
 from maa.custom_action import CustomAction
 
 from agent.core.logging_utils import create_logger
+from agent.lifecycle.login_debug import DailyFailureSink
 from agent.lifecycle.process_manager import GameLifecycleManager, LifecycleError
 from agent.lifecycle.server_profile import DEFAULT_PROFILES, ServerRegion, parse_server_region
 from agent.lifecycle.window_filter import GAME_WINDOW_TITLES
 
 _DEFAULT_ENTRY_NODE = "CloseGamePCEntry"
+
+AgentServer.add_tasker_sink(DailyFailureSink())
 
 
 def _parse_bool_flag(raw: Any, default: bool = False) -> bool:

@@ -3,176 +3,195 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-import cv2
 import numpy as np
 import pytest
+from coffee_support import (
+    FakeClock,
+    FakeFrameController,
+    _blank,
+    _make_claim3_frame,
+    _make_daily_menu_frame,
+    _make_play_frame,
+    _paste,
+)
 
 from agent.coffee.action import CoffeeShopRunLoopAction
 from agent.coffee.matcher import (
-    CLAIM_COST_RED_ROI_X,
-    CLAIM_COST_RED_ROI_Y,
     FAST_CUPS,
     REFILL_CANCEL_COORD_1080P,
     UI_COORDS_1080P,
-    get_template_offset,
     load_ui_templates,
     tile_center_1080p,
 )
 from agent.coffee.runner import VK_ESCAPE, VK_SPACE, CoffeeShopRunner
+from agent.coffee.state import _State
 from agent.core.controller_io import FrameController
-
-
-def _blank() -> np.ndarray:
-    return np.zeros((1080, 1920, 3), dtype=np.uint8)
-
-
-def _paste(frame: np.ndarray, *keys: str) -> np.ndarray:
-    templates = load_ui_templates()
-    for key in keys:
-        tmpl = templates[key]
-        x, y = get_template_offset(key)
-        h, w = tmpl.shape[:2]
-        frame[y : y + h, x : x + w] = tmpl
-    return frame
-
-
-def _icon(seed: int) -> np.ndarray:
-    rng = np.random.default_rng(seed)
-    patch = rng.integers(30, 130, size=(106, 102, 3), dtype=np.uint8)
-    cv2.circle(patch, (51, 53), 24, (240, 50 + (seed * 25) % 180, 30), -1)
-    cv2.rectangle(patch, (14, 14), (44, 44), (40, 210, 240), 3)
-    # Keep top-right badge area dark so unselected tiles do not trigger green-badge check.
-    patch[:20, -20:] = 20
-    return patch
-
-
-_ICONS = [_icon(i + 1) for i in range(7)]
-
-
-def _make_daily_menu_frame(stars: list[int], *, highlighted: int | None = None) -> np.ndarray:
-    frame = _paste(_blank(), "daily", "start")
-    for idx, count in enumerate(stars):
-        y = round(270 + 106.67 * idx)
-        frame[y - 38 : y + 6, 280:337] = 200
-        for sx in (97, 132, 168):
-            frame[y - 12 : y + 12, sx - 13 : sx + 13] = (180, 180, 180)
-        for sx in (97, 132, 168)[:count]:
-            frame[y - 12 : y + 12, sx - 13 : sx + 13] = (40, 40, 180)
-    if highlighted is not None:
-        hy = round(248 + 106.67 * highlighted)
-        frame[hy - 15 : hy + 15, 50:58, 1] = 250
-    return frame
-
-
-def _make_play_frame(step: int, target_tile: int, *, selected: bool) -> np.ndarray:
-    frame = _paste(_blank(), "beans" if step == 0 else "mix")
-    for j in range(6 + step):
-        cx, cy = tile_center_1080p(j)
-        frame[cy - 53 : cy + 53, cx - 51 : cx + 51] = _ICONS[j]
-    slot_x = 146 + (10 if step == 0 else 111)
-    frame[225:305, slot_x : slot_x + 77] = cv2.resize(
-        _ICONS[target_tile], (77, 80), interpolation=cv2.INTER_AREA
-    )
-    if selected:
-        cx, cy = tile_center_1080p(target_tile)
-        bx, by = cx + 44, cy - 43
-        frame[by - 6 : by + 6, bx - 6 : bx + 6, 1] = 220
-        _paste(frame, "next")
-    return frame
-
-
-def _make_claim3_frame(*, red_cost: bool) -> np.ndarray:
-    frame = _paste(_blank(), "skip3", "claim3")
-    color = (30, 40, 225) if red_cost else (245, 245, 245)
-    frame[CLAIM_COST_RED_ROI_Y, CLAIM_COST_RED_ROI_X] = color
-    return frame
-
-
-class FakeClock:
-    def __init__(self, start: float = 0.0) -> None:
-        self.now = start
-
-    def monotonic(self) -> float:
-        return self.now
-
-    def sleep(self, sec: float) -> None:
-        self.now += sec
-
-
-class FakeFrameController:
-    """Deterministic in-memory FrameController double for unit tests."""
-
-    def __init__(
-        self,
-        frame_provider: Callable[[FakeFrameController], np.ndarray],
-        debug_dir: Path,
-        *,
-        on_click: Callable[[int, int], None] | None = None,
-        on_key: Callable[[int], None] | None = None,
-        support_key_hold: bool = False,
-    ) -> None:
-        self._provider = frame_provider
-        self._debug_dir = debug_dir
-        self._on_click = on_click
-        self._on_key = on_key
-        self.clicks: list[tuple[int, int]] = []
-        self.moves: list[tuple[int, int]] = []
-        self.keys: list[int] = []
-        self.long_presses: list[tuple[int, int]] = []
-        self.key_events: list[tuple[str, int]] = []
-        self.saved_tags: list[tuple[str, Path]] = []
-        self.screencap_calls = 0
-        if support_key_hold:
-            self.key_down = self._key_down  # type: ignore[method-assign]
-            self.key_up = self._key_up  # type: ignore[method-assign]
-
-    def _key_down(self, vk_code: int) -> None:
-        self.key_events.append(("down", vk_code))
-
-    def _key_up(self, vk_code: int) -> None:
-        self.key_events.append(("up", vk_code))
-
-    def screencap_1080p(self) -> np.ndarray:
-        self.screencap_calls += 1
-        return self._provider(self)
-
-    def click_1080p(self, x: int, y: int) -> None:
-        self.clicks.append((x, y))
-        if self._on_click is not None:
-            self._on_click(x, y)
-
-    def move_1080p(self, x: int, y: int) -> None:
-        self.moves.append((x, y))
-
-    def swipe_1080p(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300) -> None:
-        _ = (x1, y1, x2, y2, duration_ms)
-
-    def click_key(self, vk_code: int) -> None:
-        self.keys.append(vk_code)
-        if self._on_key is not None:
-            self._on_key(vk_code)
-
-    def long_press_key(self, vk_code: int, duration_ms: int) -> None:
-        self.long_presses.append((vk_code, duration_ms))
-
-    def save_debug_frame(self, frame_1080p: np.ndarray, tag: str) -> Path:
-        self._debug_dir.mkdir(parents=True, exist_ok=True)
-        out = self._debug_dir / f"{len(self.saved_tags):02d}_{tag}.png"
-        ok, encoded = cv2.imencode(".png", frame_1080p)
-        assert ok
-        out.write_bytes(encoded.tobytes())
-        self.saved_tags.append((tag, out))
-        return out
 
 
 def test_fake_controller_satisfies_protocol(tmp_path: Path) -> None:
     ctrl = FakeFrameController(lambda _: _blank(), tmp_path)
     assert isinstance(ctrl, FrameController)
+
+
+def _budget_run(tmp_path, frames, balances, *, reserve=20, limit=3):
+    clock = FakeClock()
+    readings = iter(balances)
+    ctrl = FakeFrameController(
+        lambda c: frames[min(c.screencap_calls - 1, len(frames) - 1)], tmp_path
+    )
+    result = CoffeeShopRunner(
+        ctrl,
+        reserve=reserve,
+        max_claims=limit,
+        read_balance=lambda *_: next(readings),
+        sleep_fn=clock.sleep,
+        monotonic_fn=clock.monotonic,
+        stall_timeout_sec=8,
+    ).run()
+    return result, ctrl
+
+
+@pytest.mark.parametrize("balances", [(None,), (60, 40), (39, 39)])
+def test_fast_unverified_or_below_reserve_cannot_claim(tmp_path, balances):
+    result, ctrl = _budget_run(tmp_path, [_make_claim3_frame(red_cost=False)], balances)
+    assert result.claims == 0 and not result.success
+    assert not ctrl.clicks and ctrl.saved_tags
+
+
+@pytest.mark.parametrize("balance,limit", [(40, 3), (80, 1)])
+def test_fast_exits_once_at_reserve_or_limit(tmp_path, balance, limit):
+    claim = _make_claim3_frame(red_cost=False)
+    receipt = _paste(_blank(), "exit", "again")
+    result, ctrl = _budget_run(tmp_path, [claim] * 3 + [receipt], [balance] * 2, limit=limit)
+    assert result.success and result.claims == 1
+    assert ctrl.clicks == [UI_COORDS_1080P["claim3"], UI_COORDS_1080P["exit"]]
+
+
+def test_refill_during_last_budget_check_cancels_only(tmp_path):
+    claim = _make_claim3_frame(red_cost=False)
+    popup = _paste(_blank(), "refill")
+    result, ctrl = _budget_run(tmp_path, [claim, claim, popup], [60])
+    assert not result.success and not result.claims
+    assert ctrl.clicks == [REFILL_CANCEL_COORD_1080P]
+
+
+def test_fast_claim_cannot_restart_without_receipt(tmp_path):
+    claim = _make_claim3_frame(red_cost=False)
+    menu = _make_daily_menu_frame([3] * 7, highlighted=6)
+    result, ctrl = _budget_run(tmp_path, [claim] * 3 + [menu], [60, 60])
+    assert result.claims == 0 and not result.success
+    assert ctrl.clicks == [UI_COORDS_1080P["claim3"]]
+
+
+@pytest.mark.parametrize("second", [60, 59, 41])
+def test_fast_second_claim_requires_full_deduction(tmp_path, second):
+    claim = _make_claim3_frame(red_cost=False)
+    receipt = _paste(_blank(), "exit", "again")
+    result, ctrl = _budget_run(
+        tmp_path, [claim] * 3 + [receipt] * 2 + [claim], [60, 60, second, second]
+    )
+    assert not result.success and result.claims == 1
+    assert ctrl.clicks == [UI_COORDS_1080P["claim3"], UI_COORDS_1080P["retry_claim"]]
+
+
+@pytest.mark.parametrize("clean_first", [False, True])
+def test_failure_screen_cannot_confirm_a_claim(tmp_path, clean_first):
+    claim = _make_claim3_frame(red_cost=False)
+    receipt = [_paste(_blank(), "exit", "again")] if clean_first else []
+    conflict = _paste(_blank(), "failed", "exit", "again")
+    result, ctrl = _budget_run(tmp_path, [claim] * 3 + receipt + [conflict], [60, 60])
+    assert not result.success and not result.claims
+    assert ctrl.clicks == [UI_COORDS_1080P["claim3"]]
+    assert ctrl.saved_tags
+
+
+def test_claim_button_stalls_without_resubmission(tmp_path):
+    result, ctrl = _budget_run(tmp_path, [_make_claim3_frame(red_cost=False)], [80] * 2)
+    assert not result.success and not result.claims
+    assert ctrl.clicks == [UI_COORDS_1080P["claim3"]]
+
+
+def test_three_paid_rounds_confirmed_then_exit(tmp_path):
+    claim = _make_claim3_frame(red_cost=False)
+    receipt = _paste(_blank(), "exit", "again")
+    result, ctrl = _budget_run(
+        tmp_path, ([claim] * 3 + [receipt] * 2) * 3, [100, 100, 80, 80, 60, 60]
+    )
+    assert result.claims == 3 and result.success
+    assert ctrl.clicks == [
+        UI_COORDS_1080P[name]
+        for name in ("claim3", "retry_claim", "claim3", "retry_claim", "claim3", "exit")
+    ]
+
+
+@pytest.mark.parametrize("screen,button", [("paused", "pause_quit"), ("endrun", "endrun_ok")])
+def test_fast_quit_static_frames_never_repeat(tmp_path, screen, button):
+    frame = _paste(_blank(), screen)
+    ctrl = FakeFrameController(lambda _: frame, tmp_path)
+    runner = CoffeeShopRunner(ctrl, sleep_fn=lambda _: None)
+    state = _State(stage="play", quitting=True)
+    for _ in range(3):
+        runner._step_fast_quit(frame, state)
+    assert ctrl.clicks == [UI_COORDS_1080P[button]]
+
+
+@pytest.mark.parametrize(
+    "markers,target", [(("failed", "again"), "retry_fail"), (("reset",), "reset_ok")]
+)
+def test_stale_retry_or_reset_waits_for_new_gameplay(tmp_path, markers, target):
+    start = _paste(_blank(), "beans")
+    frozen = _paste(_blank(), *markers)
+    result, ctrl = _budget_run(tmp_path, [start, frozen], [])
+    assert not result.success
+    assert ctrl.clicks == [UI_COORDS_1080P[target]]
+
+
+def test_quit_does_not_send_escape_on_unknown_screen(tmp_path):
+    ctrl = FakeFrameController(lambda _: _blank(), tmp_path)
+    runner = CoffeeShopRunner(ctrl, sleep_fn=lambda _: None)
+    state = _State(stage="play", quitting=True)
+    runner._step_fast_quit(_blank(), state)
+    assert not ctrl.keys
+    for _ in range(3):
+        runner._step_fast_quit(_paste(_blank(), "beans"), state)
+    assert ctrl.keys == [VK_ESCAPE]
+
+
+@pytest.mark.parametrize(
+    "markers,target", [(("done", "rating"), "peak_continue"), (("daily",), "peak_tab")]
+)
+def test_stuck_peak_screen_times_out_after_one_click(tmp_path, markers, target):
+    frame = _paste(_blank(), *markers)
+    clock = FakeClock()
+    ctrl = FakeFrameController(lambda _: frame, tmp_path)
+    result = CoffeeShopRunner(
+        ctrl, mode="peak", stall_timeout_sec=2, sleep_fn=clock.sleep, monotonic_fn=clock.monotonic
+    ).run()
+    assert not result.success and "超时" in result.stop_reason
+    assert ctrl.clicks == [UI_COORDS_1080P[target]]
+
+
+def test_mixed_failure_and_playing_frame_must_not_retry(tmp_path):
+    mixed = _paste(_blank(), "failed", "again", "beans")
+    result, ctrl = _budget_run(tmp_path, [mixed], [])
+    assert not result.success and not ctrl.clicks
+
+
+def test_unconfirmed_tile_does_not_repeat_click(tmp_path):
+    result, ctrl = _budget_run(tmp_path, [_make_play_frame(0, 0, selected=False)], [])
+    assert not result.success
+    assert ctrl.clicks == [tile_center_1080p(0)]
+
+
+def test_menu_stays_on_unselected_level_without_reclick(tmp_path):
+    menu = _make_daily_menu_frame([3] * 7, highlighted=2)
+    result, ctrl = _budget_run(tmp_path, [menu], [])
+    assert not result.success
+    assert ctrl.clicks == [(230, round(248 + 6 * 106.67))]
 
 
 def test_supplement_popup_clicks_only_cancel_and_stops(tmp_path: Path) -> None:
@@ -191,7 +210,7 @@ def test_supplement_popup_clicks_only_cancel_and_stops(tmp_path: Path) -> None:
     assert ctrl.saved_tags[0][0] == "coffee_supplement_popup"
 
 
-def test_red_claim_cost_stops_without_clicking_claim(tmp_path: Path) -> None:
+def test_red_claim_cost_taps_skip_exit_without_clicking_claim(tmp_path: Path) -> None:
     red_claim_frame = _make_claim3_frame(red_cost=True)
     clock = FakeClock()
     ctrl = FakeFrameController(lambda _: red_claim_frame, tmp_path)
@@ -200,11 +219,41 @@ def test_red_claim_cost_stops_without_clicking_claim(tmp_path: Path) -> None:
         ctrl, mode="fast", sleep_fn=clock.sleep, monotonic_fn=clock.monotonic
     ).run()
 
-    assert ctrl.clicks == []
+    assert ctrl.clicks == [UI_COORDS_1080P["skip_exit"]]
+    assert UI_COORDS_1080P["claim3"] not in ctrl.clicks
     assert summary.claims == 0
     assert "红色" in summary.stop_reason
     assert summary.debug_frame is not None and summary.debug_frame.is_file()
     assert ctrl.saved_tags[0][0] == "coffee_stamina_red"
+
+
+def test_pre_start_non_highlighted_auto_select_and_red_cost_skip(tmp_path: Path) -> None:
+    clock = FakeClock()
+    level6_coord = (230, round(248 + 6 * 106.67))
+    state = {"highlighted": 2, "select_clicks": 0}
+
+    def on_click(x: int, y: int) -> None:
+        if (x, y) == level6_coord:
+            state["select_clicks"] += 1
+
+    def provider(controller: FakeFrameController) -> np.ndarray:
+        if state["select_clicks"] and controller.screencap_calls >= 5:
+            state["highlighted"] = 6
+        is_red = state["highlighted"] == 6
+        return _make_daily_menu_frame(
+            [3] * 7, highlighted=state["highlighted"], red_stage_cost=is_red
+        )
+
+    ctrl = FakeFrameController(provider, tmp_path, on_click=on_click)
+    summary = CoffeeShopRunner(
+        ctrl, mode="fast", sleep_fn=clock.sleep, monotonic_fn=clock.monotonic
+    ).run()
+
+    assert ctrl.clicks == [level6_coord]
+    assert UI_COORDS_1080P["daily_start"] not in ctrl.clicks
+    assert summary.rounds == 0
+    assert summary.claims == 0
+    assert "跳过咖啡经营" in summary.stop_reason
 
 
 def test_stall_unrecognized_frame_saves_debug_png_and_stops(tmp_path: Path) -> None:
@@ -292,7 +341,11 @@ def test_fast_mode_state_transition_make_cups_quit_claim_retry(tmp_path: Path) -
 
     ctrl = FakeFrameController(provider, tmp_path, on_click=on_click, on_key=on_key)
     summary = CoffeeShopRunner(
-        ctrl, mode="fast", sleep_fn=clock.sleep, monotonic_fn=clock.monotonic
+        ctrl,
+        mode="fast",
+        sleep_fn=clock.sleep,
+        monotonic_fn=clock.monotonic,
+        read_balance=lambda frame, page: 40,
     ).run()
 
     assert summary.mode == "fast"
@@ -303,6 +356,7 @@ def test_fast_mode_state_transition_make_cups_quit_claim_retry(tmp_path: Path) -
     assert UI_COORDS_1080P["endrun_ok"] in ctrl.clicks
     assert UI_COORDS_1080P["claim3"] in ctrl.clicks
     assert UI_COORDS_1080P["retry_claim"] in ctrl.clicks
+    assert ctrl.clicks[-1] == UI_COORDS_1080P["skip_exit"]
     assert "红色" in summary.stop_reason
 
 
@@ -404,6 +458,7 @@ def test_custom_action_reads_mode_and_validates_handles(
                 rounds=1,
                 stop_reason="测试结束",
                 debug_frame=None,
+                success=True,
             )
 
     monkeypatch.setattr("agent.coffee.action.MaaControllerAdapter", _DummyAdapter)

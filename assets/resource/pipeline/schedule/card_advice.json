@@ -1,0 +1,10 @@
+{
+    "CardAdviceEntry": {
+        "action": {
+            "type": "Custom",
+            "param": {"custom_action": "CardAdvice"}
+        },
+        "next": ["__CardAdviceShow"]
+    },
+    "__CardAdviceShow": {}
+}

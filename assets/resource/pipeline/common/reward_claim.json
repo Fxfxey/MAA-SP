@@ -1,0 +1,49 @@
+{
+    "RewardClaimEntry": {
+        "next": [
+            "RewardClaimMail",
+            "RewardClaimAchievements",
+            "RewardInspectMailDisabled",
+            "RewardClaimAchievementsDone",
+            "RewardClaimAchievementsPage"
+        ]
+    },
+    "RewardClaimMail": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["RewardInspectMailClaimable"], "box_index": 0}
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["RewardClaimMailDisabled"]
+    },
+    "RewardClaimMailDisabled": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["RewardInspectMail", "__RewardInspectMailClaimLabel", "__RewardInspectMailGrayText"]}
+        },
+        "focus": {"Node.Recognition.Succeeded": "邮件按钮已变灰，领取状态已复核。"}
+    },
+    "RewardClaimAchievements": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["RewardInspectAchievementsClaimable"], "box_index": 0}
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["RewardClaimAchievementsDone"]
+    },
+    "RewardClaimAchievementsDone": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["RewardInspectAchievements", "__RewardInspectAchievementClaimLabel"]}
+        },
+        "inverse": true,
+        "focus": {"Node.Recognition.Succeeded": "成就全部领取按钮已消失，领取状态已复核。"}
+    },
+    "RewardClaimAchievementsPage": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["__RewardInspectAchievementTitle", "__RewardInspectAchievementTotal"]}
+        },
+        "focus": {"Node.Recognition.Succeeded": "已识别成就总览。尚未核对是否存在可领取项。"}
+    }
+}

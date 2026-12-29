@@ -11,8 +11,10 @@ import numpy as np
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
+from maa.pipeline import JOCR, JRecognitionType
 
 from agent.card_game.advise import SUPPORTED_STRATEGIES
+from agent.card_game.hand_advice import read_hand, suggest_base_play
 from agent.card_game.runner import CardGameRunner, OcrFunc
 from agent.core.controller_io import ControlStopped, MaaControllerAdapter
 from agent.core.coords import LEGACY_BASE_SIZE, PIPELINE_BASE_SIZE, Rect, scale_rect
@@ -167,3 +169,53 @@ class CardGameRunLoopAction(CustomAction):
             result.message,
         )
         return CustomAction.RunResult(success=result.ok)
+
+
+@AgentServer.custom_action("CardAdvice")
+class CardAdviceAction(CustomAction):
+    """Read two snapshots and publish an estimate in the MXU task log."""
+
+    def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
+        logger = create_logger("maa_sp.card_game.advice")
+
+        def ocr(image: np.ndarray, box: tuple[int, int, int, int]) -> list[str]:
+            x1, y1, x2, y2 = box
+            crop = cv2.resize(image[y1:y2, x1:x2], None, fx=2, fy=2)
+            height, width = crop.shape[:2]
+            return _extract_ocr_texts(
+                context.run_recognition_direct(
+                    JRecognitionType.OCR, JOCR(roi=(0, 0, width, height)), crop
+                )
+            )
+
+        try:
+            tasker = context.tasker
+            if tasker is None:
+                logger.warning("算牌无法获取任务器")
+                return CustomAction.RunResult(success=False)
+            adapter = MaaControllerAdapter.from_tasker(tasker)
+            first = read_hand(adapter.screencap_1080p(), ocr)
+            frame = adapter.screencap_1080p()
+            cards = read_hand(frame, ocr)
+            if cards is None or cards != first:
+                adapter.save_debug_frame(frame, "redvine_advice_unknown")
+                logger.warning("未确认两帧手牌一致，停止算牌")
+                return CustomAction.RunResult(success=False)
+            play = suggest_base_play(cards)
+            positions = "、".join(str(position) for position in play.positions)
+            message = (
+                f"建议从左到右第 {positions} 张，{play.evaluation.hand_type}，"
+                f"基础估分 {play.evaluation.score:g}（不含局内加成）"
+            )
+            override = {"__CardAdviceShow": {"focus": {"Node.Recognition.Succeeded": message}}}
+            if not context.override_pipeline(override):
+                logger.error("算牌结果无法传给 MXU")
+                return CustomAction.RunResult(success=False)
+            logger.info("%s", message)
+        except ControlStopped as exc:
+            logger.warning("算牌已中止：%s", exc)
+            return CustomAction.RunResult(success=False)
+        except (ValueError, RuntimeError, OSError, cv2.error) as exc:
+            logger.error("读取算牌画面失败：%s", type(exc).__name__)
+            return CustomAction.RunResult(success=False)
+        return CustomAction.RunResult(success=True)

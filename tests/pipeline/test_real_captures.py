@@ -85,17 +85,19 @@ class _SubprocessMaaHarness:
             stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
+            errors="replace",
             env=env,
         )
+        self._startup_lines: list[str] = []
         ready = self._read_message()
         if not ready.get("ok"):
-            self.close()
-            raise RuntimeError(f"MaaFramework worker startup failed: {ready}")
+            raise RuntimeError(
+                f"MaaFramework worker startup failed: {ready}; stdout={self._startup_lines}"
+            )
 
     def _read_message(self) -> dict[str, Any]:
         assert self._proc.stdout is not None
         assert self._proc.stderr is not None
-        extra_lines: list[str] = []
         while True:
             line = self._proc.stdout.readline()
             if not line:
@@ -103,11 +105,11 @@ class _SubprocessMaaHarness:
                 err_out = self._proc.stderr.read()
                 raise RuntimeError(
                     f"MaaFramework worker terminated unexpectedly (rc={rc}). "
-                    f"stdout={extra_lines!r}, stderr={err_out!r}"
+                    f"stdout={self._startup_lines!r}, stderr={err_out!r}"
                 )
             if line.startswith(_IPC_PREFIX):
                 return json.loads(line[len(_IPC_PREFIX) :])
-            extra_lines.append(line.rstrip())
+            self._startup_lines.append(line.rstrip())
 
     def _request(self, payload: dict[str, Any]) -> dict[str, Any]:
         assert self._proc.stdin is not None
@@ -148,9 +150,6 @@ class _SubprocessMaaHarness:
             except subprocess.TimeoutExpired:
                 self._proc.kill()
                 self._proc.wait(timeout=5)
-        for stream in (self._proc.stdin, self._proc.stdout, self._proc.stderr):
-            if stream is not None and not stream.closed:
-                stream.close()
 
 
 @pytest.fixture(scope="module")
@@ -220,10 +219,15 @@ def test_template_match_nodes_on_real_captures(
 
 
 OCR_PIPELINE_CASES: list[tuple[str, str, str]] = [
-    ("cap_001.png", "RealEstateOpenFromMenu", "地产"),
-    ("cap_001.png", "DetectivePassOpenFromMenu", "侦探行令"),
+    ("cap_001.png", "__RealEstateMenuLabel", "地产"),
+    ("cap_014.png", "__SceneWorldCandidate", "功能轮盘"),
+    ("cap_015.png", "__SceneEnterMenuPressEsc", "功能轮盘"),
+    ("cap_014.png", "SceneRewardWorldReady", "功能轮盘"),
+    ("cap_001.png", "__DetectivePassMenuLabel", "侦探行令"),
     ("cap_001.png", "__SceneOpenCityTrendsFromMenu", "城中动向"),
-    ("cap_001.png", "CityRoamingOpenFromMenu", "待办事项"),
+    ("cap_001.png", "__CityRoamingMenuLabel", "待办事项"),
+    ("cap_010.png", "__CityRoamingTrainingTitle", "历练"),
+    ("cap_051.png", "__CityRoamingTab", "城中漫游"),
     ("cap_001.png", "GiftCharacterOpenFromMenu", "同谋"),
     ("cap_006.png", "RealEstateInPage", "城市地产"),
     ("cap_006.png", "RealEstateClickClaimable", "当前可领取"),
@@ -239,7 +243,7 @@ OCR_PIPELINE_CASES: list[tuple[str, str, str]] = [
     ("cap_019.png", "RealEstateClickReportOneKeyAssist", "一键协助"),
     ("cap_020.png", "SceneWaitLoadingExit", "%"),
     ("cap_021.png", "SceneClaimMonthlyCard", "点击领取"),
-    ("cap_022.png", "CityRoamingClaimTaskRow", "领取"),
+    ("cap_022.png", "__CityRoamingTaskRowLabel", "领取"),
     ("cap_024.png", "RealEstateClickClaimable", "已达上限"),
     ("cap_024.png", "RealEstateClickCompletedAssistBubble", "协助完成"),
     ("cap_025.png", "RealEstateAssistReportPopup", "协助报告"),
@@ -304,6 +308,31 @@ def test_ocr_pipeline_nodes_on_real_captures(
 def _emit_ipc(payload: dict[str, Any]) -> None:
     sys.stdout.write(_IPC_PREFIX + json.dumps(payload, ensure_ascii=False) + "\n")
     sys.stdout.flush()
+
+
+@pytest.mark.parametrize(
+    ("capture", "expected"),
+    [
+        ("cap_052.png", "RewardInspectMailDisabled"),
+        ("cap_057.png", "RewardInspectMailClaimable"),
+        ("cap_053.png", "RewardInspectReputationClaimed"),
+        ("cap_054.png", "RewardInspectReputationLocked"),
+        ("cap_055.png", "RewardInspectAchievements"),
+        ("cap_059.png", "RewardInspectAchievementsClaimable"),
+        ("cap_001.png", None),
+    ],
+)
+def test_reward_inspection_nodes(maa_harness, capture, expected):
+    if not maa_harness.has_ocr or not (CAPTURES_DIR / capture).is_file():
+        pytest.skip("Requires local captures and OCR models")
+    nodes = _load_merged_pipeline()
+    for name in nodes["RewardInspectEntry"]["next"]:
+        assert nodes[name].get("action", {"type": "DoNothing"})["type"] == "DoNothing"
+        if maa_harness.recognize_node(name, capture).hit:
+            assert name == expected
+            break
+    else:
+        assert expected is None
 
 
 def _run_worker(bundle_dir: Path) -> int:

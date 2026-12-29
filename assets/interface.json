@@ -1,7 +1,7 @@
 {
     "interface_version": 2,
     "name": "MAA-SP",
-    "version": "0.1.0",
+    "version": "0.1.0-beta.1",
     "license": "AGPL-3.0",
     "languages": {
         "zh_cn": "locales/interface/zh_cn.json"
@@ -72,13 +72,18 @@
     "task": [],
     "import": [
         "tasks/pretasks/LaunchGamePC.json",
+        "tasks/EnterWorld.json",
         "tasks/GiftCharacter.json",
         "tasks/CityRoaming.json",
         "tasks/DetectivePass.json",
         "tasks/CardGame.json",
+        "tasks/CardAdvice.json",
         "tasks/CoffeeShop.json",
+        "tasks/RewardInspection.json",
+        "tasks/ClaimRewards.json",
         "tasks/RealEstate.json",
         "tasks/CloseGamePC.json",
-        "tasks/preset/DailyFull.json"
+        "tasks/preset/DailyFull.json",
+        "tasks/preset/DailyRewardsOnly.json"
     ]
 }

@@ -1,11 +1,14 @@
 # Derived from Gloaming02/silverpalace-auto (MIT License, Copyright (c) 2026 Gloaming02)
-"""Pure OpenCV/NumPy hand slot detection and HSV suit classification on 1080p BGR frames."""
+"""Pure OpenCV/NumPy hand slot detection, glyph rank matching, and HSV suit classification."""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from types import MappingProxyType
 
 import cv2
 import numpy as np
@@ -20,6 +23,8 @@ HAND_BAND_Y0: int = 650
 HAND_SCAN_X0: int = 300
 HAND_SCAN_X1: int = 1700
 DEFAULT_CARD_TOP: int = 808
+MIN_GLYPH_CONFIDENCE: float = 0.65
+DEFAULT_RANK_GLYPHS_NPZ: Path = Path(__file__).resolve().parent / "assets" / "rank_glyphs.npz"
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,13 +51,74 @@ class SuitResult:
 
 @dataclass(frozen=True, slots=True)
 class RecognizedCard:
-    """Combined geometry, OCR rank, and HSV suit recognition for one hand slot."""
+    """Combined geometry, glyph/OCR rank, and HSV suit recognition for one hand slot."""
 
     slot: CardSlot
     rank: str
     suit: str
     suit_conf: float
     card: Card | None
+
+
+@lru_cache(maxsize=1)
+def load_rank_glyph_templates(
+    npz_path: Path | str | None = None,
+) -> Mapping[str, tuple[np.ndarray, ...]]:
+    """Load and cache `(40, 36)` binary rank glyph templates from `rank_glyphs.npz`."""
+    target = Path(npz_path) if npz_path is not None else DEFAULT_RANK_GLYPHS_NPZ
+    if not target.is_file():
+        raise FileNotFoundError(f"点数模板库不存在: {target}")
+
+    grouped: dict[str, list[np.ndarray]] = {}
+    with np.load(target, allow_pickle=False) as archive:
+        for stem in sorted(archive.files):
+            arr = archive[stem]
+            rank_sym = stem.split("_", 1)[0].upper()
+            if (
+                rank_sym in RANKS
+                and arr.shape == GLYPH_SIZE
+                and arr.dtype == np.uint8
+                and int(arr.min()) < int(arr.max())
+            ):
+                grouped.setdefault(rank_sym, []).append(arr)
+
+    missing = [r for r in RANKS if r not in grouped]
+    if missing:
+        raise ValueError(f"点数模板缺失: {' '.join(missing)} ({target})")
+    return MappingProxyType({r: tuple(lst) for r, lst in grouped.items()})
+
+
+def match_rank_glyph(
+    glyph_mask: np.ndarray,
+    templates: Mapping[str, Sequence[np.ndarray]] | None = None,
+) -> tuple[str, float]:
+    """Match a `(40, 36)` binary glyph mask against learned rank templates."""
+    if glyph_mask.ndim != 2 or glyph_mask.shape != GLYPH_SIZE:
+        return "?", 0.0
+    if int(glyph_mask.min()) >= int(glyph_mask.max()):
+        return "?", 0.0
+
+    tpl_map = load_rank_glyph_templates() if templates is None else templates
+    if not tpl_map:
+        return "?", 0.0
+
+    padded = cv2.copyMakeBorder(glyph_mask, 4, 4, 4, 4, cv2.BORDER_CONSTANT, value=0)
+    scores = {
+        rank_sym: max(
+            float(cv2.matchTemplate(padded, tpl, cv2.TM_CCOEFF_NORMED).max()) for tpl in tpl_list
+        )
+        for rank_sym, tpl_list in tpl_map.items()
+        if tpl_list
+    }
+    if not scores:
+        return "?", 0.0
+
+    ranked = sorted(scores.items(), key=lambda kv: -kv[1])
+    best_rank, best_score = ranked[0]
+    second_score = ranked[1][1] if len(ranked) > 1 else 0.0
+    if best_score >= MIN_GLYPH_CONFIDENCE and (best_score - second_score) >= 0.15:
+        best_score = max(best_score, 0.85)
+    return best_rank, round(best_score, 2)
 
 
 def validate_frame_1080p(frame_bgr: np.ndarray) -> None:
@@ -254,13 +320,19 @@ def recognize_hand_with_ocr(
     *,
     expected_count: int | None = None,
     min_suit_conf: float = 0.6,
+    min_glyph_conf: float = MIN_GLYPH_CONFIDENCE,
 ) -> list[RecognizedCard]:
-    """Detect slots, OCR each rank corner, and HSV-classify each suit on a 1080p BGR frame."""
+    """Detect slots, match rank glyphs (falling back to OCR), and HSV-classify suits."""
     slots = detect_card_slots(frame_bgr, expected_count=expected_count)
     recognized: list[RecognizedCard] = []
     for slot in slots:
-        ocr_texts = ocr_fn(frame_bgr, slot.rank_roi)
-        rank_symbol = parse_rank_token(ocr_texts)
+        glyph_rank, glyph_conf = match_rank_glyph(
+            extract_rank_glyph(frame_bgr, slot.left, slot.top)
+        )
+        if glyph_conf >= min_glyph_conf and glyph_rank in RANKS:
+            rank_symbol: str | None = glyph_rank
+        else:
+            rank_symbol = parse_rank_token(ocr_fn(frame_bgr, slot.rank_roi))
         suit_res = classify_card_suit(frame_bgr, slot.left, slot.top)
         card_obj: Card | None = None
         if (

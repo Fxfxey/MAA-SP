@@ -2,13 +2,15 @@
     "RealEstateEntry": {
         "next": [
             "RealEstateAssistReportPopup",
+            "__RealEstateLeaveOverview",
             "RealEstateInPage",
-            "RealEstateInAssistOverview",
             "RealEstateOpenFromMenu",
-            "[JumpBack]SceneEnterMenu"
+            "[JumpBack]SceneDismissRewardOnce",
+            "[JumpBack]SceneCollectMonthlyOnce",
+            "[JumpBack]__SceneWorldCandidate"
         ]
     },
-    "RealEstateOpenFromMenu": {
+    "__RealEstateMenuLabel": {
         "recognition": {
             "type": "OCR",
             "param": {
@@ -21,6 +23,15 @@
                     110,
                     90
                 ]
+            }
+        }
+    },
+    "RealEstateOpenFromMenu": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["__RealEstateMenuLabel", "SceneInMenu"],
+                "box_index": 0
             }
         },
         "action": {
@@ -76,7 +87,7 @@
             "param": {}
         },
         "next": [
-            "[JumpBack]SceneCloseRewardPopup",
+            "[JumpBack]SceneDismissRewardOnce",
             "RealEstateInPage"
         ]
     },
@@ -149,7 +160,7 @@
             "param": {}
         },
         "next": [
-            "[JumpBack]SceneCloseRewardPopup",
+            "[JumpBack]SceneDismissRewardOnce",
             "RealEstateConfirmClaimed"
         ]
     },
@@ -315,9 +326,34 @@
             "RealEstateDone"
         ]
     },
+    "__RealEstateLeaveOverview": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["CommonClickHomeButton", "RealEstateInAssistOverview"],
+                "box_index": 0
+            }
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["RealEstateOpenFromMenu", "[JumpBack]__SceneWorldCandidate"]
+    },
     "RealEstateDone": {
         "next": [
-            "CommonClickHomeButton"
+            "__RealEstateReturnHome"
         ]
+    },
+    "__RealEstateReturnHome": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["CommonClickHomeButton", "RealEstateInPage"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {"target": true}
+        },
+        "next": ["SceneInMenu", "SceneRewardWorldReady"]
     }
 }

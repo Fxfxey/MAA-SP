@@ -1,0 +1,91 @@
+{
+    "LoginEnterWorld": {
+        "next": [
+            "LoginWorldReady",
+            "LoginClaimMonthly",
+            "LoginClickStart"
+        ]
+    },
+    "__LoginStartPrompt": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^CLICK\\s*TO\\s*START$"],
+                "roi": [465, 470, 350, 75]
+            }
+        }
+    },
+    "__LoginSignedIn": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^登出$"],
+                "roi": [1200, 288, 80, 50]
+            }
+        }
+    },
+    "LoginClickStart": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["__LoginStartPrompt", "__LoginSignedIn"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {"target": true}
+        },
+        "next": [
+            "LoginWorldReady",
+            "LoginClaimMonthly",
+            "LoginLoading"
+        ]
+    },
+    "LoginLoading": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^[0-9]{1,3}%$"],
+                "roi": [1175, 605, 100, 105]
+            }
+        },
+        "next": [
+            "LoginWorldReady",
+            "LoginClaimMonthly"
+        ]
+    },
+    "__LoginMonthlyDays": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^剩余天数[:：]\\s*[0-9]+$"],
+                "roi": [560, 170, 200, 65]
+            }
+        }
+    },
+    "LoginClaimMonthly": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["SceneClaimMonthlyCard", "__LoginMonthlyDays"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {"target": true}
+        },
+        "next": ["LoginWorldReady"]
+    },
+    "LoginWorldReady": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^功能轮盘$"],
+                "roi": [1130, 665, 135, 45]
+            }
+        },
+        "action": {"type": "DoNothing", "param": {}}
+    }
+}

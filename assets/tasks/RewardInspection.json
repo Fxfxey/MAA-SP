@@ -1,0 +1,12 @@
+{
+    "task": [
+        {
+            "name": "RewardInspection",
+            "label": "$task.RewardInspection.label",
+            "description": "$task.RewardInspection.description",
+            "entry": "RewardInspectEntry",
+            "group": ["daily_rewards"],
+            "controller": ["Win32-Front"]
+        }
+    ]
+}

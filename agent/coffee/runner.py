@@ -5,66 +5,25 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Literal
+from math import isfinite
 
 import numpy as np
 
 from agent.coffee import matcher as m
+from agent.coffee.budget import FAST_COST, CoffeeBudget
+from agent.coffee.schedule_ocr import BalanceReader, Page
+from agent.coffee.state import CoffeeMode, CoffeeRunSummary, StepOutcome, _RefillDetected, _State
 from agent.core.controller_io import FrameController
 from agent.core.logging_utils import create_logger
 
-CoffeeMode = Literal["fast", "daily", "peak"]
 VK_ESCAPE, VK_SPACE = 27, 32
 MAX_OPS_PER_ROUND, MAX_RETRIES = 3500, 2
-MAX_RESETS_PER_STEP, MAX_CLICK_ATTEMPTS, MAX_QUIT_ATTEMPTS = 3, 9, 4
+MAX_RESETS_PER_STEP = 3
 _XY = m.UI_COORDS_1080P
 
 
 def _has(frame: np.ndarray, key: str, threshold: float) -> bool:
     return m.match_template(frame, key) > threshold
-
-
-@dataclass(frozen=True, slots=True)
-class CoffeeRunSummary:
-    """Outcome summary returned when `CoffeeShopRunner.run()` stops."""
-
-    mode: CoffeeMode
-    claims: int
-    rounds: int
-    stop_reason: str
-    debug_frame: Path | None = None
-
-
-StepOutcome = bool | CoffeeRunSummary
-
-
-@dataclass(slots=True)
-class _State:
-    stage: Literal["menu", "play", "after", "claim"] = "menu"
-    target: int | None = None
-    cups: int = 0
-    quitting: bool = False
-    quits: int = 0
-    quit_at: float | None = None
-    ending: bool = False
-    rounds: int = 0
-    claims: int = 0
-    finished: int = 0
-    fails: int = 0
-    retries: int = 0
-    resets: int = 0
-    clicks: int = 0
-    ops: int = 0
-    started_at: float | None = None
-    claim_at: float | None = None
-    last_progress: float = 0.0
-    claimed: set[int] = field(default_factory=set)
-    planned: dict[int, list[int]] = field(default_factory=dict)
-
-    def reset_play(self) -> None:
-        self.cups, self.quitting, self.quits, self.quit_at, self.ending = 0, False, 0, None, False
 
 
 class CoffeeShopRunner:
@@ -76,19 +35,22 @@ class CoffeeShopRunner:
         *,
         mode: CoffeeMode = "fast",
         max_claims: int | None = None,
+        reserve: int = 0,
+        read_balance: BalanceReader | None = None,
         stall_timeout_sec: float = 25.0,
         sleep_fn: Callable[[float], None] = time.sleep,
         monotonic_fn: Callable[[], float] = time.monotonic,
     ) -> None:
         if mode not in ("fast", "daily", "peak"):
             raise ValueError(f"不支持的咖啡工坊运行模式: {mode!r}（仅支持 fast/daily/peak）")
-        if max_claims is not None and max_claims < 1:
-            raise ValueError(f"max_claims 必须为正整数或 None，实际为 {max_claims}")
-        if stall_timeout_sec <= 0:
+        if mode != "fast" and reserve != 0:
+            raise ValueError("仅速刷模式支持预留空闲行程")
+        if not isfinite(stall_timeout_sec) or stall_timeout_sec <= 0:
             raise ValueError(f"stall_timeout_sec 必须大于 0，实际为 {stall_timeout_sec}")
         self._ctrl = controller
         self._mode: CoffeeMode = mode
-        self._max_claims = max_claims
+        self._budget = CoffeeBudget(max_claims, reserve)
+        self._read_balance = read_balance
         self._stall_timeout = stall_timeout_sec
         self._sleep = sleep_fn
         self._now = monotonic_fn
@@ -99,7 +61,7 @@ class CoffeeShopRunner:
     ) -> CoffeeRunSummary:
         dbg = self._ctrl.save_debug_frame(frame, tag) if frame is not None and tag else None
         self._log.warning("%s（调试截图: %s）", reason, dbg.name) if dbg else self._log.info(reason)
-        return CoffeeRunSummary(self._mode, st.claims, st.rounds, reason, dbg)
+        return CoffeeRunSummary(self._mode, st.claims, st.rounds, reason, dbg, tag is None)
 
     def _stop_red(self, st: _State, frame: np.ndarray) -> CoffeeRunSummary:
         msg = "体力不足（领奖消耗数字为红色），已停止且未领取"
@@ -107,7 +69,33 @@ class CoffeeShopRunner:
 
     def _confirm(self, delay: float) -> np.ndarray:
         self._sleep(delay)
-        return self._ctrl.screencap_1080p()
+        fresh = self._ctrl.screencap_1080p()
+        if m.is_supplement_popup(fresh):
+            raise _RefillDetected
+        return fresh
+
+    def _check_fast_budget(
+        self, frame: np.ndarray, st: _State, page: Page
+    ) -> CoffeeRunSummary | None:
+        read = self._read_balance
+        ready = m.is_fast_menu_ready if page == "menu" else m.is_fast_reward_ready
+        first = read(frame, page) if read and ready(frame) else None
+        fresh = self._confirm(0)
+        if not ready(fresh) or not read or first is None or first != read(fresh, page):
+            return self._stop(
+                st, "无法复核空闲行程余额、消耗或按钮，已停止", fresh, "coffee_budget_unknown"
+            )
+        if st.before_claim is not None and first > st.before_claim - FAST_COST:
+            return self._stop(st, "未确认上次领奖扣除 20 点，已停止", fresh, "coffee_budget_stale")
+        if not self._budget.affordable(first):
+            msg = f"空闲行程 {first} 点，领奖后不足预留的 {self._budget.reserve} 点，已停止"
+            if page == "reward":
+                return self._stop(st, msg, fresh, "coffee_reserve")
+            return self._stop(st, msg)
+        if page == "reward":
+            st.before_claim = first
+        self._log.info("空闲行程复核通过，余额 %d，预留 %d", first, self._budget.reserve)
+        return None
 
     def _tap(self, coord: tuple[int, int], delay: float, st: _State | None = None) -> None:
         self._ctrl.click_1080p(*coord)
@@ -115,18 +103,13 @@ class CoffeeShopRunner:
             st.last_progress = self._now()
         self._sleep(delay)
 
-    def _confirmed_exit_again(self, frame: np.ndarray, *, reject_claim3: bool) -> bool:
-        if not (_has(frame, "exit", 0.8) and _has(frame, "again", 0.78)):
-            return False
-        confirm = self._confirm(0.45)
-        if not (_has(confirm, "exit", 0.8) and _has(confirm, "again", 0.78)):
-            return False
-        return not (reject_claim3 and _has(confirm, "claim3", 0.75))
+    def _confirmed_exit_again(self, frame: np.ndarray) -> bool:
+        return m.is_claim_receipt(frame) and m.is_claim_receipt(self._confirm(0.45))
 
     def run(self) -> CoffeeRunSummary:
         """Execute the coffee shop automation loop until completion or safety stop."""
         st = _State(last_progress=self._now())
-        self._log.info("咖啡工坊任务启动: mode=%s, max_claims=%s", self._mode, self._max_claims)
+        self._log.info("咖啡工坊任务启动: mode=%s, budget=%s", self._mode, self._budget)
         menu_step = self._step_peak if self._mode == "peak" else self._step_non_peak_menu
 
         while True:
@@ -137,45 +120,49 @@ class CoffeeShopRunner:
 
             self._sleep(0.055)
             frame = self._ctrl.screencap_1080p()
-            if self._now() - st.last_progress > self._stall_timeout:
-                msg = f"等待界面超时（>{self._stall_timeout:.1f}s），已保存截图并停止"
-                return self._stop(st, msg, frame, "coffee_unrecognized")
-
-            # Safety red line #2: supplement popup -> click ONLY Cancel and stop immediately!
-            if m.is_supplement_popup(frame):
-                confirm = self._confirm(0.4)
+            try:
+                if m.is_supplement_popup(frame):
+                    raise _RefillDetected
+                if self._now() - st.last_progress > self._stall_timeout:
+                    msg = f"等待界面超时（>{self._stall_timeout:.1f}s），已保存截图并停止"
+                    return self._stop(st, msg, frame, "coffee_unrecognized")
+                # A submitted claim can only advance via its receipt, never via the menu.
+                steps = (
+                    (self._step_rewards,)
+                    if st.stage == "claim"
+                    else (menu_step, self._step_rewards, self._step_play)
+                )
+                for step_fn in steps:
+                    outcome = step_fn(frame, st)
+                    if isinstance(outcome, CoffeeRunSummary):
+                        return outcome
+                    if outcome:
+                        break
+            except _RefillDetected:
+                confirm = self._ctrl.screencap_1080p()
                 if m.is_supplement_popup(confirm):
                     self._ctrl.click_1080p(*m.REFILL_CANCEL_COORD_1080P)
                     msg = "检测到空闲行程补充弹窗，已仅点击取消并立即停止"
                     return self._stop(st, msg, confirm, "coffee_supplement_popup")
-                continue
-
-            for step_fn in (menu_step, self._step_rewards, self._step_play):
-                outcome = step_fn(frame, st)
-                if isinstance(outcome, CoffeeRunSummary):
-                    return outcome
-                if outcome:
-                    break
+                return self._stop(
+                    st, "补充弹窗状态发生变化，未点击", confirm, "coffee_refill_changed"
+                )
 
     def _step_peak(self, frame: np.ndarray, st: _State) -> StepOutcome:
         on_menu = _has(frame, "peak", 0.85) and _has(frame, "peakstart", 0.85)
         if _has(frame, "done", 0.8) and _has(frame, "rating", 0.8):
-            if not _has(self._confirm(0.6), "done", 0.8):
+            if st.stage == "after":
                 return True
-            if st.stage != "after":
-                st.finished += 1
-                self._log.info("峰值营业完成，第 %d 局", st.rounds)
+            fresh = self._confirm(0.6)
+            if not (_has(fresh, "done", 0.8) and _has(fresh, "rating", 0.8)):
+                return True
+            self._log.info("峰值营业完成，第 %d 局", st.rounds)
             st.stage = "after"
             st.planned.clear()
             self._tap(_XY["peak_continue"], 1.5, st)
             return True
-        if st.stage == "after":
-            if on_menu:
-                st.stage = "menu"
-                return True
-            if _has(frame, "daily", 0.79):
-                self._tap(_XY["peak_tab"], 1.5, st)
-                return True
+        if st.stage == "after" and (on_menu or _has(frame, "daily", 0.79)):
+            return self._stop(st, "未确认峰值营业结算，不再开局", frame, "coffee_peak_no_receipt")
         if st.stage == "menu":
             if not on_menu:
                 if st.rounds == 0:
@@ -185,7 +172,8 @@ class CoffeeShopRunner:
                     elif _has(frame, "claim3", 0.75):
                         st.rounds, st.stage, st.target = 1, "after", 7
                         st.last_progress = self._now()
-                    elif _has(frame, "daily", 0.79):
+                    elif not st.peak_tab_sent and _has(frame, "daily", 0.79):
+                        st.peak_tab_sent = True
                         self._tap(_XY["peak_tab"], 1.5, st)
                 return True
             confirm = self._confirm(0.6)
@@ -194,6 +182,7 @@ class CoffeeShopRunner:
             if not _has(confirm, "two", 0.9):
                 return self._stop(st, "峰值营业界面不符，已停止", confirm, "coffee_peak_mismatch")
             st.rounds, st.target, st.stage, st.ops = st.rounds + 1, 7, "play", 0
+            st.reset_play()
             st.started_at = self._now()
             self._log.info("开始峰值营业，第 %d 局", st.rounds)
             self._tap(_XY["peak_start"], 3.0, st)
@@ -238,7 +227,8 @@ class CoffeeShopRunner:
             levels = m.detect_levels(frame)
             if not levels:
                 return True
-            if st.target is None:
+            was_unset = st.target is None
+            if was_unset:
                 confirm = self._confirm(0.65)
                 levels = m.detect_levels(confirm)
                 if not _has(confirm, "daily", 0.79) or not levels:
@@ -257,15 +247,24 @@ class CoffeeShopRunner:
                     if not cands:
                         return self._stop(st, "无可继续的未通关关卡，已停止")
                     st.target = cands[0]
-                self._tap((230, round(248 + st.target * 106.67)), 0.85, st)
-                return True
+                frame = confirm
 
-            if (
-                _has(frame, "start", 0.78)
-                and len(levels) > st.target
-                and (fast or levels[st.target] == 0)
-                and m.is_level_highlighted(frame, st.target)
-            ):
+            if fast and len(levels) <= m.FAST_LEVEL_INDEX:
+                return self._stop(st, "「理论与实践」尚未解锁", frame, "coffee_fast_locked")
+            target = m.FAST_LEVEL_INDEX if fast else st.target
+            if target is None or len(levels) <= target:
+                return True
+            st.target = target
+            if not m.is_level_highlighted(frame, target):
+                if was_unset:
+                    self._tap((230, round(248 + target * 106.67)), 0.85, st)
+                return True
+            if _has(frame, "start", 0.78) and (fast or levels[target] == 0):
+                if m.is_menu_stage_cost_red(frame):
+                    self._log.info("检测到关卡消耗数字为红色（空闲行程不足 20），直接跳过咖啡经营")
+                    return self._stop(st, "空闲行程不足 20，已跳过咖啡经营")
+                if fast and (stop := self._check_fast_budget(frame, st, "menu")):
+                    return stop
                 st.rounds, st.stage = st.rounds + 1, "play"
                 st.reset_play()
                 self._log.info("开始%s，第 %d 局", "速刷" if fast else "日常营业", st.rounds)
@@ -283,19 +282,24 @@ class CoffeeShopRunner:
 
     def _step_rewards(self, frame: np.ndarray, st: _State) -> StepOutcome:
         fast, peak = self._mode == "fast", self._mode == "peak"
-        if (
-            not peak
-            and st.stage == "play"
-            and _has(frame, "failed", 0.84)
-            and (not fast or not _has(frame, "claim3", 0.75))
-            and _has(frame, "again", 0.84)
-        ):
+        failed = _has(frame, "failed", 0.84)
+        if st.retry_sent or failed:
+            playing = _has(frame, "beans", 0.78) or _has(frame, "mix", 0.78)
+            if failed and (playing or _has(frame, "claim3", 0.75) or _has(frame, "claim", 0.75)):
+                return self._stop(
+                    st, "失败页与制作画面冲突，已停止", frame, "coffee_retry_conflict"
+                )
+            if st.retry_sent:
+                st.retry_sent = failed or _has(frame, "again", 0.78) or not playing
+                return True
+        if not peak and st.stage == "play" and failed and _has(frame, "again", 0.84):
             if st.retries >= MAX_RETRIES:
                 return self._stop(st, "重试次数达到上限，已停止", frame, "coffee_max_retries")
             st.retries += 1
             st.planned.clear()
+            st.reset_play()
+            st.retry_sent = True
             if fast:
-                st.reset_play()
                 st.ops = 0
             self._log.warning("挑战失败，点击重新挑战（第 %d 次）", st.retries)
             self._tap(_XY["retry_fail"], 2.0, st)
@@ -311,9 +315,17 @@ class CoffeeShopRunner:
             confirm = self._confirm(0.6)
             if not _has(confirm, "claim3", 0.75):
                 return True
-            # Safety red line #1: red stamina cost digits -> STOP WITHOUT clicking claim!
-            if m.is_claim_cost_red(confirm):
+            # Safety red line #1: red stamina cost -> tap "跳过并退出" and stop without claiming!
+            if m.is_claim_cost_red(frame) or m.is_claim_cost_red(confirm):
+                if not all(
+                    _has(f, "skip3", 0.75) and m.is_claim_cost_red(f) for f in (frame, confirm)
+                ):
+                    return self._stop_red(st, confirm)
+                self._log.info("领奖页消耗数字为红色，点击「跳过并退出」返回咖啡界面")
+                self._tap(_XY["skip_exit"], 1.5, st)
                 return self._stop_red(st, confirm)
+            if self._mode == "fast" and (stop := self._check_fast_budget(confirm, st, "reward")):
+                return stop
             self._log.info("领取奖励，第 %d 局", st.rounds)
             st.stage, st.claim_at = "claim", self._now()
             self._tap(_XY["claim3"], 1.5, st)
@@ -324,12 +336,13 @@ class CoffeeShopRunner:
             if st.claim_at is not None and self._now() - st.claim_at > 5.0:
                 return self._stop(st, "领奖无响应，可能体力不足", frame, "coffee_claim_no_response")
             return True
-        if st.stage == "claim" and self._confirmed_exit_again(frame, reject_claim3=True):
+        if st.stage == "claim" and self._confirmed_exit_again(frame):
             st.claims += 1
             st.fails = st.retries = st.ops = 0
             self._log.info("已领取奖励，累计 %d 次", st.claims)
-            if self._max_claims is not None and st.claims >= self._max_claims:
-                return self._stop(st, f"已达到领奖上限 ({st.claims}/{self._max_claims})，停止运行")
+            if reason := self._budget.stop_after_claim(st.claims, st.before_claim):
+                self._tap(_XY["exit"], 0, st)
+                return self._stop(st, reason)
             st.target = 7 if self._mode == "peak" else m.FAST_LEVEL_INDEX
             st.rounds, st.stage = st.rounds + 1, "play"
             st.reset_play()
@@ -358,12 +371,12 @@ class CoffeeShopRunner:
                 self._log.info("领取日常营业第 %d 关奖励", (st.target or 0) + 1)
                 self._tap(_XY["claim_daily"], 1.0, st)
                 return True
-        if st.stage == "claim" and self._confirmed_exit_again(frame, reject_claim3=False):
+        if st.stage == "claim" and self._confirmed_exit_again(frame):
             st.claims += 1
             self._log.info("已领取日常营业奖励，退出结算（累计 %d 次）", st.claims)
             self._tap(_XY["exit"], 1.8, st)
-            if self._max_claims is not None and st.claims >= self._max_claims:
-                return self._stop(st, f"已达到领奖上限 ({st.claims}/{self._max_claims})，停止运行")
+            if reason := self._budget.stop_after_claim(st.claims, None):
+                return self._stop(st, reason)
             st.target, st.stage = None, "menu"
             return True
         return False
@@ -372,6 +385,10 @@ class CoffeeShopRunner:
         if st.stage != "play":
             return False
         if _has(frame, "reset", 0.84):
+            if st.reset_sent:
+                return True
+            st.reset_sent = True
+            st.pending_tile = None
             st.planned.clear()
             self._tap(_XY["reset_ok"], 0.7, st)
             return True
@@ -387,6 +404,10 @@ class CoffeeShopRunner:
                 st.last_progress = self._now()
             return True
 
+        st.reset_sent = False
+        if step == st.submitted_step:
+            return True
+        st.submitted_step = None
         if self._mode == "fast" and st.cups >= m.FAST_CUPS:
             st.quitting = True
             return True
@@ -399,6 +420,9 @@ class CoffeeShopRunner:
         if (items := st.planned.get(step)) is None:
             return True
         selected = m.detect_selected_tiles(frame, step)
+        if st.pending_tile is not None and st.pending_tile not in selected:
+            return True
+        st.pending_tile = None
         if any(idx not in items for idx in selected):
             if st.resets >= MAX_RESETS_PER_STEP:
                 return self._stop(st, "连续重置次数达到上限，已停止", frame, "coffee_reset_limit")
@@ -407,15 +431,14 @@ class CoffeeShopRunner:
             self._tap((m.detect_redo_x_1080p(frame), 967), 0.36)
             return True
         if missing := [idx for idx in items if idx not in selected]:
-            st.clicks += 1
-            if st.clicks > MAX_CLICK_ATTEMPTS:
-                return self._stop(st, "无法确认材料选择，已停止", frame, "coffee_select_stuck")
+            st.pending_tile = missing[0]
             self._ctrl.click_1080p(*m.tile_center_1080p(missing[0]))
             self._ctrl.move_1080p(*_XY["idle"])
             self._sleep(0.115)
             return True
         if m.is_next_button_ready(frame):
-            st.clicks = st.resets = 0
+            st.submitted_step = step
+            st.resets = 0
             st.planned.clear()
             if step == 1:
                 st.cups += 1
@@ -425,23 +448,22 @@ class CoffeeShopRunner:
         return True
 
     def _step_fast_quit(self, frame: np.ndarray, st: _State) -> StepOutcome:
-        now = self._now()
+        if st.quit_action == "confirm":
+            return True
         if _has(frame, "endrun", 0.8):
-            st.ending = True
+            st.quit_action = "confirm"
             self._log.info("速刷：确认结束经营")
             self._tap(_XY["endrun_ok"], 1.5, st)
             return True
-        if st.ending:
+        if st.quit_action == "exit":
             return True
         if _has(frame, "paused", 0.75):
-            st.quit_at = now
+            st.quit_action = "exit"
             self._log.info("速刷：点击退出经营")
             self._tap(_XY["pause_quit"], 1.2, st)
             return True
-        if st.quit_at is None or now - st.quit_at > 2.5:
-            if st.quits >= MAX_QUIT_ATTEMPTS:
-                return self._stop(st, "速刷未找到退出按钮", frame, "coffee_fast_quit_failed")
-            st.quits, st.quit_at = st.quits + 1, now
+        if not st.quit_action and (_has(frame, "beans", 0.78) or _has(frame, "mix", 0.78)):
+            st.quit_action = "esc"
             self._log.info("速刷：已完成 %d 杯，按 ESC 暂停", st.cups)
             self._ctrl.click_key(VK_ESCAPE)
         return True

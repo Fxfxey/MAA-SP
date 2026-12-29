@@ -1,0 +1,12 @@
+{
+    "task": [
+        {
+            "name": "ClaimRewards",
+            "label": "$task.ClaimRewards.label",
+            "description": "$task.ClaimRewards.description",
+            "entry": "RewardClaimEntry",
+            "group": ["daily_rewards"],
+            "controller": ["Win32-Front"]
+        }
+    ]
+}

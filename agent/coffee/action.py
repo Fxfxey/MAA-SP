@@ -10,7 +10,9 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
+from agent.coffee.budget import integer_option
 from agent.coffee.runner import CoffeeMode, CoffeeShopRunner
+from agent.coffee.schedule_ocr import make_balance_reader
 from agent.core.controller_io import ControlStopped, MaaControllerAdapter
 from agent.core.logging_utils import create_logger
 
@@ -21,31 +23,32 @@ _ENTRY_NODE_NAME: str = "CoffeeShopEntry"
 def _parse_json_param(raw_param: object) -> dict[str, Any]:
     if isinstance(raw_param, dict):
         return raw_param
-    if not isinstance(raw_param, str) or not raw_param.strip():
+    if raw_param is None or (isinstance(raw_param, str) and not raw_param.strip()):
         return {}
-    logger = create_logger("maa_sp.coffee")
+    if not isinstance(raw_param, str):
+        raise ValueError("咖啡工坊参数必须为 JSON 对象")
     try:
         parsed = json.loads(raw_param)
     except json.JSONDecodeError as exc:
-        logger.warning("CoffeeShopRunLoop 参数 JSON 解析失败，将回退到默认配置: %s", exc)
+        raise ValueError("咖啡工坊参数 JSON 解析失败，未执行领奖") from exc
+    # MaaFramework serializes an omitted custom_action_param as JSON null over IPC.
+    if parsed is None:
         return {}
     if not isinstance(parsed, dict):
-        logger.warning("CoffeeShopRunLoop 参数非 JSON 对象，将回退到默认配置")
-        return {}
+        raise ValueError("咖啡工坊参数必须为 JSON 对象")
     return parsed
 
 
 def _resolve_options(
     context: Context,
     argv: CustomAction.RunArg,
-) -> tuple[CoffeeMode, int | None, float]:
+) -> tuple[CoffeeMode, int | None, int, float]:
     params = _parse_json_param(getattr(argv, "custom_action_param", ""))
     attach: dict[str, Any] = {}
-    node_data = context.get_node_data(_ENTRY_NODE_NAME)
-    if isinstance(node_data, dict):
-        raw_attach = node_data.get("attach")
-        if isinstance(raw_attach, dict):
-            attach = raw_attach
+    for name in (_ENTRY_NODE_NAME, "CoffeeShopInvokeAgent", "CoffeeShopInMenu"):
+        node = context.get_node_data(name)
+        if isinstance(node, dict) and isinstance(node.get("attach"), dict):
+            attach.update(node["attach"])
 
     raw_mode = params.get(
         "Mode", params.get("mode", attach.get("Mode", attach.get("mode", "fast")))
@@ -56,11 +59,16 @@ def _resolve_options(
 
     raw_max_claims = params.get(
         "MaxClaims",
-        params.get("max_claims", attach.get("MaxClaims", attach.get("max_claims"))),
+        params.get("max_claims", attach.get("MaxClaims", attach.get("max_claims", 1))),
     )
-    max_claims: int | None = None
-    if raw_max_claims is not None:
-        max_claims = int(raw_max_claims)
+    max_claims = (
+        None
+        if raw_max_claims == "Unlimited"
+        else integer_option(raw_max_claims, "MaxClaims", minimum=1)
+    )
+    reserve = integer_option(
+        params.get("Reserve", params.get("reserve", attach.get("Reserve", 0))), "Reserve"
+    )
 
     raw_timeout = params.get(
         "StallTimeoutSec",
@@ -70,7 +78,7 @@ def _resolve_options(
     )
     stall_timeout_sec = 25.0 if raw_timeout is None else float(raw_timeout)
 
-    return (cast(CoffeeMode, mode_str), max_claims, stall_timeout_sec)
+    return (cast(CoffeeMode, mode_str), max_claims, reserve, stall_timeout_sec)
 
 
 @AgentServer.custom_action("CoffeeShopRunLoop")
@@ -94,19 +102,21 @@ class CoffeeShopRunLoopAction(CustomAction):
             return False
 
         try:
-            mode, max_claims, stall_timeout_sec = _resolve_options(context, argv)
+            mode, max_claims, reserve, stall_timeout_sec = _resolve_options(context, argv)
+            adapter = MaaControllerAdapter.from_tasker(tasker)
+            runner = CoffeeShopRunner(
+                adapter,
+                sleep_fn=adapter.sleep,
+                mode=mode,
+                max_claims=max_claims,
+                reserve=reserve,
+                read_balance=make_balance_reader(context) if mode == "fast" else None,
+                stall_timeout_sec=stall_timeout_sec,
+            )
         except (TypeError, ValueError) as exc:
             logger.error("咖啡工坊任务参数校验失败: %s", exc)
             return False
 
-        adapter = MaaControllerAdapter.from_tasker(tasker)
-        runner = CoffeeShopRunner(
-            adapter,
-            sleep_fn=adapter.sleep,
-            mode=mode,
-            max_claims=max_claims,
-            stall_timeout_sec=stall_timeout_sec,
-        )
         try:
             summary = runner.run()
         except ControlStopped as exc:
@@ -124,4 +134,4 @@ class CoffeeShopRunLoopAction(CustomAction):
             summary.stop_reason,
             summary.debug_frame.name if summary.debug_frame is not None else "none",
         )
-        return True
+        return summary.success

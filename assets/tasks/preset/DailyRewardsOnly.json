@@ -1,0 +1,29 @@
+{
+    "preset": [
+        {
+            "name": "DailyRewardsOnly",
+            "label": "$preset.DailyRewardsOnly.label",
+            "description": "$preset.DailyRewardsOnly.description",
+            "task": [
+                {
+                    "name": "RealEstate",
+                    "enabled": true,
+                    "option": {
+                        "RealEstateAutoAssist": "No"
+                    }
+                },
+                {
+                    "name": "CityRoaming",
+                    "enabled": true
+                },
+                {
+                    "name": "DetectivePass",
+                    "enabled": true,
+                    "option": {
+                        "DetectivePassScope": "Current"
+                    }
+                }
+            ]
+        }
+    ]
+}

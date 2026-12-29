@@ -12,7 +12,8 @@
                 "Win32-Front"
             ],
             "option": [
-                "CoffeeShopMode"
+                "CoffeeShopMode",
+                "CoffeeShopClaimLimit"
             ]
         }
     ],
@@ -23,6 +24,7 @@
             "cases": [
                 {
                     "name": "DailyFast",
+                    "option": ["CoffeeShopReserve"],
                     "label": "$option.CoffeeShopMode.cases.DailyFast.label",
                     "pipeline_override": {
                         "CoffeeShopEntry": {
@@ -56,6 +58,65 @@
                 }
             ],
             "default_case": "DailyFast"
+        },
+        "CoffeeShopClaimLimit": {
+            "type": "select",
+            "label": "$option.CoffeeShopClaimLimit.label",
+            "cases": [
+                {
+                    "name": "One",
+                    "label": "$option.CoffeeShopClaimLimit.One",
+                    "pipeline_override": {"CoffeeShopInvokeAgent": {"attach": {"MaxClaims": 1}}}
+                },
+                {
+                    "name": "Three",
+                    "label": "$option.CoffeeShopClaimLimit.Three",
+                    "pipeline_override": {"CoffeeShopInvokeAgent": {"attach": {"MaxClaims": 3}}}
+                },
+                {
+                    "name": "Five",
+                    "label": "$option.CoffeeShopClaimLimit.Five",
+                    "pipeline_override": {"CoffeeShopInvokeAgent": {"attach": {"MaxClaims": 5}}}
+                },
+                {
+                    "name": "Unlimited",
+                    "label": "$option.CoffeeShopClaimLimit.Unlimited",
+                    "pipeline_override": {"CoffeeShopInvokeAgent": {"attach": {"MaxClaims": "Unlimited"}}}
+                }
+            ],
+            "default_case": "One"
+        },
+        "CoffeeShopReserve": {
+            "type": "select",
+            "label": "$option.CoffeeShopReserve.label",
+            "cases": [
+                {
+                    "name": "None",
+                    "label": "$option.CoffeeShopReserve.None",
+                    "pipeline_override": {"CoffeeShopInMenu": {"attach": {"Reserve": 0}}}
+                },
+                {
+                    "name": "Keep20",
+                    "label": "$option.CoffeeShopReserve.Keep20",
+                    "pipeline_override": {"CoffeeShopInMenu": {"attach": {"Reserve": 20}}}
+                },
+                {
+                    "name": "Keep40",
+                    "label": "$option.CoffeeShopReserve.Keep40",
+                    "pipeline_override": {"CoffeeShopInMenu": {"attach": {"Reserve": 40}}}
+                },
+                {
+                    "name": "Keep60",
+                    "label": "$option.CoffeeShopReserve.Keep60",
+                    "pipeline_override": {"CoffeeShopInMenu": {"attach": {"Reserve": 60}}}
+                },
+                {
+                    "name": "Keep100",
+                    "label": "$option.CoffeeShopReserve.Keep100",
+                    "pipeline_override": {"CoffeeShopInMenu": {"attach": {"Reserve": 100}}}
+                }
+            ],
+            "default_case": "None"
         }
     }
 }

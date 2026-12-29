@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import cv2
 import numpy as np
 import pytest
@@ -10,6 +12,9 @@ import pytest
 from agent.coffee.matcher import (
     CLAIM_COST_RED_ROI_X,
     CLAIM_COST_RED_ROI_Y,
+    MENU_STAGE_COST_RED_ROI_X,
+    MENU_STAGE_COST_RED_ROI_Y,
+    UI_COORDS_1080P,
     detect_foam_target_and_arrow,
     detect_heat_deviation,
     detect_levels,
@@ -21,6 +26,7 @@ from agent.coffee.matcher import (
     is_claim_cost_red,
     is_heat_indicator_reached,
     is_level_highlighted,
+    is_menu_stage_cost_red,
     is_next_button_ready,
     is_supplement_popup,
     list_template_keys,
@@ -118,6 +124,33 @@ def test_is_claim_cost_red_distinguishes_red_vs_white_digits() -> None:
     assert is_claim_cost_red(red_frame)
 
 
+def test_is_menu_stage_cost_red_synthetic_and_real_captures() -> None:
+    assert UI_COORDS_1080P["skip_exit"] == (621, 988)
+    blank = _blank_1080p()
+    assert not is_menu_stage_cost_red(blank)
+
+    white_menu = _blank_1080p()
+    white_menu[MENU_STAGE_COST_RED_ROI_Y, MENU_STAGE_COST_RED_ROI_X] = (235, 235, 235)
+    assert not is_menu_stage_cost_red(white_menu)
+
+    red_menu = _blank_1080p()
+    red_menu[MENU_STAGE_COST_RED_ROI_Y, MENU_STAGE_COST_RED_ROI_X] = (35, 45, 220)
+    assert is_menu_stage_cost_red(red_menu)
+
+    captures_dir = Path(__file__).resolve().parents[2] / "docs" / "captures"
+    cap_016 = captures_dir / "cap_016.png"
+    cap_042 = captures_dir / "cap_042.png"
+    cap_044 = captures_dir / "cap_044.png"
+    if cap_016.is_file() and cap_044.is_file():
+        img_016 = cv2.imread(str(cap_016))
+        img_044 = cv2.imread(str(cap_044))
+        assert img_016 is not None and not is_menu_stage_cost_red(img_016)
+        assert img_044 is not None and is_menu_stage_cost_red(img_044)
+    if cap_042.is_file():
+        img_042 = cv2.imread(str(cap_042))
+        assert img_042 is not None and is_claim_cost_red(img_042)
+
+
 def test_detect_levels_and_highlight() -> None:
     frame = _blank_1080p()
     expected_stars = [3, 2, 1, 0]
@@ -138,6 +171,14 @@ def test_detect_levels_and_highlight() -> None:
     hy = round(248 + 106.67 * 3)
     frame[hy - 10 : hy + 10, 50:58, 1] = 250
     assert is_level_highlighted(frame, 3)
+
+
+def test_solid_ingredient_tiles_do_not_match_an_order() -> None:
+    frame = _blank_1080p()
+    frame[:] = (37, 54, 80)
+    for step in (0, 1):
+        assert detect_order_items(frame, step) is None
+        assert not np.any(score_order_tiles(frame, step))
 
 
 def test_tile_center_and_score_order_tiles_step0_and_step1() -> None:

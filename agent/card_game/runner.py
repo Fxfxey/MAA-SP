@@ -35,12 +35,13 @@ FIXED_BUTTONS_1080P: dict[str, tuple[int, int]] = {
     "退出": (706, 989),
     "领取奖励": (1214, 989),
     "取消": (788, 763),
-    "继续": (960, 900),
+    "继续": (960, 955),
+    "暂停继续": (115, 735),
     "出牌": (1227, 692),
     "弃牌": (692, 692),
     "更换": (748, 967),
     "下一回合": (1203, 967),
-    "回合横幅": (960, 300),
+    "回合横幅": (960, 955),
     "胜利跳过": (960, 250),
 }
 SHOP_SLOTS_1080P: tuple[tuple[int, int], ...] = (
@@ -100,7 +101,7 @@ class CardGameRunner:
         stall_timeout_sec: float = 45.0,
         sleep_fn: Callable[[float], None] = time.sleep,
         monotonic_fn: Callable[[], float] = time.monotonic,
-        max_unrecognized_frames: int = 3,
+        max_unrecognized_frames: int = 15,
         max_character_hops: int = 8,
     ) -> None:
         self._controller = controller
@@ -408,13 +409,28 @@ class CardGameRunner:
             self._claim_attempted and "补充" in text
         ):
             return self._handle_stamina_popup(frame, text)
-        if "红藤尽头" in text or ("结算" in text and "领取奖励" not in text and "出牌" not in text):
-            return self._handle_settlement(frame, text)
-        if ("点击空白处继续" in text or "点击任意处继续" in text) and "回合" not in text:
-            self._click_btn("继续")
+        if "暂停中" in text and "继续" in text:
+            self._click_btn("暂停继续")
             return None
+        if "红藤尽头" in text or (
+            "结算" in text
+            and "领取奖励" not in text
+            and "出牌" not in text
+            and "暂停中" not in text
+            and "终止并结算" not in text
+        ):
+            return self._handle_settlement(frame, text)
         if "领取奖励" in text or "竞秘失败" in text or ("重新挑战" in text and "退出" in text):
             return self._handle_reward_or_loss(frame, text)
+        if (
+            "回合开始" in text or "点击空白处继续" in text or "点击任意处继续" in text
+        ) and "出牌" not in text:
+            if m := re.search(r"回合(\d+)/(\d+)", text):
+                self._state.round_index, self._state.total_rounds = int(m.group(1)), int(m.group(2))
+            if m := re.search(r"对手得分\D*(\d+)", text):
+                self._state.target_score = int(m.group(1))
+            self._click_btn("继续")
+            return None
         if "开始竞秘" in text:
             self._reset_match_state()
             self._claim_attempted = False
@@ -425,11 +441,6 @@ class CardGameRunner:
             return self._handle_character_page(frame, text)
         if "桌边服务" in text and "下一回合" in text:
             return self._handle_shop(frame, text)
-        if "回合开始" in text and "对手得分" in text:
-            if m := re.search(r"回合(\d+)/(\d+)", text):
-                self._state.round_index, self._state.total_rounds = int(m.group(1)), int(m.group(2))
-            self._click_btn("回合横幅")
-            return None
         if "剩余出牌次数" in text or ("胜利奖励" in text and "秘密线索" in text):
             if self._rewarded_round != self._state.round_index:
                 for k in self._state.knowers:
@@ -442,6 +453,22 @@ class CardGameRunner:
             "对方" in text or "火漆" in text or "回合" in text
         ):
             return self._handle_match_turn(frame, text)
+
+        if (
+            "%" in text
+            or "当信息成为权力" in text
+            or (re.search(r"回合\d+/\d+", text) and "出牌" not in text)
+        ):
+            self._unrecognized_streak = 0
+            if self._monotonic() - self._last_progress >= self._stall_timeout_sec:
+                return self._stop_with_frame(
+                    frame,
+                    "card_stall_timeout",
+                    "stall_timeout",
+                    f"超过 {self._stall_timeout_sec:.0f}s 无进展，停止",
+                )
+            self._sleep(0.8)
+            return None
 
         self._unrecognized_streak += 1
         if self._monotonic() - self._last_progress >= self._stall_timeout_sec:

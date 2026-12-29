@@ -18,6 +18,9 @@ REFILL_CANCEL_COORD_1080P: tuple[int, int] = (788, 763)
 CLAIM_COST_RED_ROI_Y: slice = slice(925, 952)
 CLAIM_COST_RED_ROI_X: slice = slice(1332, 1362)
 CLAIM_COST_RED_PIXEL_THRESHOLD: int = 30
+MENU_STAGE_COST_RED_ROI_Y: slice = slice(215, 260)
+MENU_STAGE_COST_RED_ROI_X: slice = slice(780, 885)
+MENU_STAGE_COST_RED_PIXEL_THRESHOLD: int = 30
 
 # Fast-farm constants (7th daily level "理论与实践", 0-based index 6)
 FAST_CUPS: int = 5
@@ -29,6 +32,7 @@ UI_COORDS_1080P: dict[str, tuple[int, int]] = {
     "peak_start": (1645, 940),
     "peak_continue": (960, 860),
     "daily_start": (1666, 933),
+    "skip_exit": (621, 988),
     "exit": (705, 990),
     "retry_fail": (1210, 990),
     "retry_claim": (1213, 988),
@@ -148,6 +152,10 @@ def score_order_tiles(frame: np.ndarray, step: int) -> list[list[float]]:
         cx, cy = tile_center_1080p(tile_idx)
         tile_crop = frame[cy - 53 : cy + 53, cx - 51 : cx + 51]
         resized = cv2.resize(tile_crop, (77, 80), interpolation=cv2.INTER_AREA)[5:-5, 5:-5]
+        # OpenCV returns a perfect normalized correlation for a constant template.
+        if not np.any(resized != resized[0, 0]):
+            per_tile.append([0.0] * 4)
+            continue
         matched = cv2.matchTemplate(order_strip, resized, cv2.TM_CCOEFF_NORMED)
         per_tile.append(
             [
@@ -179,7 +187,7 @@ def detect_order_items(frame: np.ndarray, step: int) -> list[int] | None:
         best_tile = int(row.argmax())
         if float(row[best_tile]) > 0.71:
             items.append(best_tile)
-    return items
+    return items or None
 
 
 def detect_selected_tiles(frame: np.ndarray, step: int) -> list[int]:
@@ -205,6 +213,43 @@ def is_claim_cost_red(frame: np.ndarray) -> bool:
     roi = frame[CLAIM_COST_RED_ROI_Y, CLAIM_COST_RED_ROI_X]
     red_pixels = int(((roi[:, :, 2] > 150) & (roi[:, :, 1] < 100)).sum())
     return red_pixels > CLAIM_COST_RED_PIXEL_THRESHOLD
+
+
+def is_menu_stage_cost_red(frame: np.ndarray) -> bool:
+    """Return True when the daily menu stage stamina-cost pill is red (< 20 stamina)."""
+    _validate_frame(frame)
+    roi = frame[MENU_STAGE_COST_RED_ROI_Y, MENU_STAGE_COST_RED_ROI_X]
+    red_pixels = int(((roi[:, :, 2] > 150) & (roi[:, :, 1] < 100)).sum())
+    return red_pixels > MENU_STAGE_COST_RED_PIXEL_THRESHOLD
+
+
+def is_claim_receipt(frame: np.ndarray) -> bool:
+    """Exit and retry controls alone also occur on a failed round."""
+    return (
+        match_template(frame, "exit") > 0.8
+        and match_template(frame, "again") > 0.78
+        and match_template(frame, "failed") <= 0.84
+        and match_template(frame, "claim") <= 0.75
+        and match_template(frame, "claim3") <= 0.75
+    )
+
+
+def is_fast_menu_ready(frame: np.ndarray) -> bool:
+    return (
+        match_template(frame, "daily") > 0.79
+        and match_template(frame, "start") > 0.78
+        and is_level_highlighted(frame, FAST_LEVEL_INDEX)
+        and not is_menu_stage_cost_red(frame)
+    )
+
+
+def is_fast_reward_ready(frame: np.ndarray) -> bool:
+    return (
+        match_template(frame, "claim3") > 0.75
+        and match_template(frame, "skip3") > 0.75
+        and match_template(frame, "failed") <= 0.84
+        and not is_claim_cost_red(frame)
+    )
 
 
 def is_supplement_popup(

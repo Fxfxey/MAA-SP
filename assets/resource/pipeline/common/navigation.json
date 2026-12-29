@@ -59,6 +59,21 @@
             "param": {}
         }
     },
+    "SceneDismissRewardOnce": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["SceneCloseRewardPopup"], "box_index": 0}
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["__SceneRewardDismissed"]
+    },
+    "__SceneRewardDismissed": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["SceneCloseRewardPopup"]}
+        },
+        "inverse": true
+    },
     "SceneClaimMonthlyCard": {
         "recognition": {
             "type": "OCR",
@@ -78,6 +93,27 @@
             "type": "Click",
             "param": {}
         }
+    },
+    "__SceneMonthlyDays": {
+        "recognition": {
+            "type": "OCR",
+            "param": {"expected": ["^剩余天数[:：]\\s*[0-9]+$"], "roi": [560, 170, 200, 65]}
+        }
+    },
+    "SceneCollectMonthlyOnce": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["SceneClaimMonthlyCard", "__SceneMonthlyDays"], "box_index": 0}
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["[JumpBack]SceneDismissRewardOnce", "__SceneMonthlyGone"]
+    },
+    "__SceneMonthlyGone": {
+        "recognition": {
+            "type": "Or",
+            "param": {"any_of": ["SceneClaimMonthlyCard", "__SceneMonthlyDays"]}
+        },
+        "inverse": true
     },
     "SceneWaitLoadingExit": {
         "recognition": {
@@ -122,11 +158,11 @@
     "SceneEnterMenu": {
         "next": [
             "SceneInMenu",
-            "[JumpBack]SceneCloseRewardPopup",
-            "[JumpBack]SceneClaimMonthlyCard",
+            "[JumpBack]SceneDismissRewardOnce",
+            "[JumpBack]SceneCollectMonthlyOnce",
             "[JumpBack]SceneWaitLoadingExit",
             "__SceneEnterMenuClickHome",
-            "__SceneEnterMenuPressEsc"
+            "__SceneWorldCandidate"
         ]
     },
     "__SceneEnterMenuClickHome": {
@@ -149,13 +185,27 @@
             "param": {}
         },
         "next": [
-            "SceneEnterMenu"
+            "SceneInMenu",
+            "__SceneWorldCandidate"
         ]
+    },
+    "__SceneWorldCandidate": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^功能轮盘$"],
+                "roi": [1130, 665, 135, 45]
+            }
+        },
+        "next": ["__SceneEnterMenuPressEsc"]
     },
     "__SceneEnterMenuPressEsc": {
         "recognition": {
-            "type": "DirectHit",
-            "param": {}
+            "type": "OCR",
+            "param": {
+                "expected": ["^功能轮盘$"],
+                "roi": [1130, 665, 135, 45]
+            }
         },
         "action": {
             "type": "ClickKey",
@@ -166,9 +216,17 @@
             }
         },
         "next": [
-            "SceneInMenu",
-            "SceneEnterMenu"
+            "SceneInMenu"
         ]
+    },
+    "SceneRewardWorldReady": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": ["^功能轮盘$"],
+                "roi": [1130, 665, 135, 45]
+            }
+        }
     },
     "SceneReturnToWorld": {
         "next": [

@@ -1,0 +1,154 @@
+{
+    "RewardInspectEntry": {
+        "next": [
+            "RewardInspectMailDisabled",
+            "RewardInspectMailClaimable",
+            "RewardInspectMail",
+            "RewardInspectAchievementsClaimable",
+            "RewardInspectReputationClaimed",
+            "RewardInspectReputationLocked",
+            "RewardInspectReputation",
+            "RewardInspectAchievements"
+        ]
+    },
+    "__RewardInspectMailTitle": {
+        "recognition": "OCR",
+        "expected": ["^邮件$"],
+        "roi": [59, 25, 65, 40]
+    },
+    "__RewardInspectMailCount": {
+        "recognition": "OCR",
+        "expected": ["^邮件数\\s*[:：]\\s*\\d+\\s*/\\s*\\d+$"],
+        "roi": [1000, 23, 145, 32]
+    },
+    "RewardInspectMail": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["__RewardInspectMailTitle", "__RewardInspectMailCount"]}
+        },
+        "focus": {"Node.Recognition.Succeeded": "已识别邮件列表。领取全部的状态未确认。"}
+    },
+    "__RewardInspectMailClaimLabel": {
+        "recognition": "OCR",
+        "expected": ["^领取全部$"],
+        "roi": [199, 632, 103, 38]
+    },
+    "__RewardInspectMailGrayText": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "method": 6,
+                "lower": [[0]],
+                "upper": [[135]],
+                "count": 1292,
+                "roi": [218, 645, 68, 19]
+            }
+        }
+    },
+    "RewardInspectMailDisabled": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": [
+                "RewardInspectMail",
+                "__RewardInspectMailClaimLabel",
+                "__RewardInspectMailGrayText"
+            ]}
+        },
+        "focus": {"Node.Recognition.Succeeded": "邮件的「领取全部」按钮为灰色。"}
+    },
+    "__RewardInspectMailBrightText": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "method": 6,
+                "lower": [[200]],
+                "upper": [[255]],
+                "count": 350,
+                "roi": [205, 638, 95, 28]
+            }
+        }
+    },
+    "RewardInspectMailClaimable": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["__RewardInspectMailClaimLabel", "RewardInspectMail", "__RewardInspectMailBrightText"]}
+        },
+        "focus": {"Node.Recognition.Succeeded": "邮件「领取全部」按钮处于亮态，可点击。"}
+    },
+    "__RewardInspectReputationTitle": {
+        "recognition": "OCR",
+        "expected": ["^履迹$"],
+        "roi": [57, 28, 63, 37]
+    },
+    "__RewardInspectReputationLevel": {
+        "recognition": "OCR",
+        "expected": ["^当前声望等级$"],
+        "roi": [60, 88, 104, 30]
+    },
+    "RewardInspectReputation": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["__RewardInspectReputationTitle", "__RewardInspectReputationLevel"]}
+        },
+        "focus": {"Node.Recognition.Succeeded": "已识别履迹页面。当前选中等级的奖励状态未确认。"}
+    },
+    "__RewardInspectReputationClaimedLabel": {
+        "recognition": "OCR",
+        "expected": ["^已领取$"],
+        "roi": [985, 633, 81, 45]
+    },
+    "RewardInspectReputationClaimed": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["RewardInspectReputation", "__RewardInspectReputationClaimedLabel"]}
+        },
+        "focus": {"Node.Recognition.Succeeded": "当前选中的声望奖励已领取。"}
+    },
+    "__RewardInspectReputationLockedLabel": {
+        "recognition": "OCR",
+        "expected": ["^未达到该等级$"],
+        "roi": [975, 632, 114, 42]
+    },
+    "RewardInspectReputationLocked": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["RewardInspectReputation", "__RewardInspectReputationLockedLabel"]}
+        },
+        "focus": {"Node.Recognition.Succeeded": "当前选中的奖励等级尚未达到。"}
+    },
+    "__RewardInspectAchievementTitle": {
+        "recognition": "OCR",
+        "expected": ["^成就$"],
+        "roi": [65, 24, 62, 39]
+    },
+    "__RewardInspectAchievementTotal": {
+        "recognition": "OCR",
+        "expected": ["^达成总数$"],
+        "roi": [66, 616, 104, 41]
+    },
+    "RewardInspectAchievements": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["__RewardInspectAchievementTitle", "__RewardInspectAchievementTotal"]}
+        },
+        "focus": {"Node.Recognition.Succeeded": "已识别成就总览。尚未核对是否存在可领取项。"}
+    },
+    "__RewardInspectAchievementClaimLabel": {
+        "recognition": "OCR",
+        "expected": ["^全部领取$"],
+        "roi": [1015, 618, 190, 60]
+    },
+    "__RewardInspectAchievementBrightText": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {"method": 6, "lower": [[200]], "upper": [[255]], "count": 350, "roi": [1065, 642, 120, 28]}
+        }
+    },
+    "RewardInspectAchievementsClaimable": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["__RewardInspectAchievementClaimLabel", "RewardInspectAchievements", "__RewardInspectAchievementBrightText"]}
+        },
+        "focus": {"Node.Recognition.Succeeded": "成就「全部领取」按钮处于亮态，可点击。"}
+    }
+}

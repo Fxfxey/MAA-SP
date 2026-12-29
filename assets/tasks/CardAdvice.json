@@ -1,0 +1,12 @@
+{
+    "task": [
+        {
+            "name": "CardAdvice",
+            "label": "$task.CardAdvice.label",
+            "description": "$task.CardAdvice.description",
+            "entry": "CardAdviceEntry",
+            "group": ["city_trends"],
+            "controller": ["Win32-Front"]
+        }
+    ]
+}
