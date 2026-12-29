@@ -384,8 +384,13 @@ def test_custom_action_reads_mode_and_validates_handles(
     captured: dict[str, Any] = {}
 
     class _DummyAdapter:
-        def __init__(self, controller: Any) -> None:
-            captured["controller"] = controller
+        @classmethod
+        def from_tasker(cls, tasker: Any):
+            captured["controller"] = tasker.controller
+            return cls()
+
+        def sleep(self, seconds: float) -> None:
+            raise AssertionError("测试不应触发真实等待")
 
     class _DummyRunner:
         def __init__(self, adapter: Any, *, mode: str, **kwargs: Any) -> None:

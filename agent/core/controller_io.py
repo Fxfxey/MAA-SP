@@ -69,6 +69,10 @@ class FrameController(Protocol):
         ...
 
 
+class ControlStopped(RuntimeError):
+    """The task was stopped or a controller operation failed."""
+
+
 class MaaControllerAdapter:
     """Adapter wrapping a MaaFramework Controller to the 1080p FrameController contract."""
 
@@ -78,6 +82,7 @@ class MaaControllerAdapter:
         debug_dir: Path | None = None,
         *,
         sleep_fn: Callable[[float], None] = time.sleep,
+        stopping: Callable[[], bool] | None = None,
     ) -> None:
         if controller is None:
             raise ValueError("MaaFramework controller 不能为空")
@@ -85,7 +90,35 @@ class MaaControllerAdapter:
         self._debug_dir = Path(debug_dir) if debug_dir is not None else Path("debug")
         self._ctrl_size: tuple[int, int] = PIPELINE_BASE_SIZE
         self._sleep_fn = sleep_fn
+        self._stopping = stopping
         self._logger = create_logger("maa_sp.controller_io")
+
+    @classmethod
+    def from_tasker(cls, tasker: Any) -> MaaControllerAdapter:
+        """Bind only for the lifetime of the current Custom Action."""
+        return cls(tasker.controller, stopping=lambda: tasker.stopping)
+
+    def _check_running(self) -> None:
+        if self._stopping is not None and self._stopping():
+            raise ControlStopped("已收到 MaaFramework 停止请求")
+
+    def sleep(self, seconds: float) -> None:
+        """Poll during long waits without splitting short, timing-sensitive operations."""
+        if self._stopping is None:
+            self._sleep_fn(seconds)
+            return
+        deadline = time.monotonic() + seconds
+        while True:
+            self._check_running()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            self._sleep_fn(min(0.1, remaining))
+
+    def _send(self, label: str, post: Callable[..., Any], *args: int) -> None:
+        self._check_running()
+        if not post(*args).wait().succeeded:
+            raise ControlStopped(f"控制器{label}失败，已停止后续操作")
 
     @property
     def controller_size(self) -> tuple[int, int]:
@@ -94,8 +127,10 @@ class MaaControllerAdapter:
 
     def screencap_1080p(self) -> np.ndarray:
         """Capture from MaaFramework controller, validate 16:9, and normalize to 1920x1080 BGR."""
+        self._check_running()
         if not self._controller.post_screencap().wait().succeeded:
-            raise RuntimeError("控制器截图失败，已拒绝使用上一帧缓存，停止操作")
+            raise ControlStopped("控制器截图失败，已拒绝使用上一帧缓存，停止操作")
+        self._check_running()
         img = self._controller.cached_image
         if img is None or not isinstance(img, np.ndarray) or img.ndim != 3 or img.shape[2] < 3:
             raise RuntimeError("控制器截图失败，返回空图像")
@@ -120,7 +155,7 @@ class MaaControllerAdapter:
             src_size=LEGACY_BASE_SIZE,
             dst_size=self._ctrl_size,
         )
-        self._controller.post_click(pt.x, pt.y).wait()
+        self._send("点击", self._controller.post_click, pt.x, pt.y)
 
     def move_1080p(self, x: int, y: int) -> None:
         """Perform a harmless pointer move when supported by the controller, else no-op."""
@@ -132,7 +167,7 @@ class MaaControllerAdapter:
             src_size=LEGACY_BASE_SIZE,
             dst_size=self._ctrl_size,
         )
-        post_move(pt.x, pt.y).wait()
+        self._send("移动鼠标", post_move, pt.x, pt.y)
 
     def swipe_1080p(
         self,
@@ -153,27 +188,37 @@ class MaaControllerAdapter:
             src_size=LEGACY_BASE_SIZE,
             dst_size=self._ctrl_size,
         )
-        self._controller.post_swipe(p1.x, p1.y, p2.x, p2.y, int(duration_ms)).wait()
+        self._send("拖动", self._controller.post_swipe, p1.x, p1.y, p2.x, p2.y, int(duration_ms))
 
     def click_key(self, vk_code: int) -> None:
         """Send a single key click via MaaFramework controller."""
-        self._controller.post_click_key(int(vk_code)).wait()
+        self._send("按键", self._controller.post_click_key, int(vk_code))
 
     def key_down(self, vk_code: int) -> None:
         """Press and hold a key down via MaaFramework controller (falls back to click_key)."""
         vk = int(vk_code)
         post_down = getattr(self._controller, "post_key_down", None)
-        if callable(post_down):
-            post_down(vk).wait()
+        if callable(post_down) and callable(getattr(self._controller, "post_key_up", None)):
+            self._check_running()
+            job = post_down(vk)
+            try:
+                if not job.wait().succeeded:
+                    raise ControlStopped("控制器未确认按键按下，停止操作")
+            except Exception as exc:
+                # A lost acknowledgement does not mean that the key stayed up.
+                self._logger.warning("按下回执异常，尝试释放按键：%s", type(exc).__name__)
+                self.key_up(vk)
+                raise
             return
-        self._controller.post_click_key(vk).wait()
+        self.click_key(vk)
 
     def key_up(self, vk_code: int) -> None:
         """Release a previously held key via MaaFramework controller (no-op if unsupported)."""
         vk = int(vk_code)
         post_up = getattr(self._controller, "post_key_up", None)
-        if callable(post_up):
-            post_up(vk).wait()
+        # Cleanup must still be attempted after cancellation.
+        if callable(post_up) and not post_up(vk).wait().succeeded:
+            raise ControlStopped("控制器释放按键失败，请检查按键状态")
 
     def long_press_key(self, vk_code: int, duration_ms: int) -> None:
         """Hold a key down for duration_ms using key_down/key_up, falling back to click_key."""
@@ -182,14 +227,14 @@ class MaaControllerAdapter:
         key_down = getattr(self._controller, "post_key_down", None)
         key_up = getattr(self._controller, "post_key_up", None)
         if callable(key_down) and callable(key_up):
-            key_down(vk).wait()
+            self.key_down(vk)
             try:
                 if duration > 0:
-                    self._sleep_fn(duration / 1000.0)
+                    self.sleep(duration / 1000.0)
             finally:
-                key_up(vk).wait()
+                self.key_up(vk)
             return
-        self._controller.post_click_key(vk).wait()
+        self.click_key(vk)
 
     def save_debug_frame(self, frame_1080p: np.ndarray, tag: str) -> Path:
         """Save a lossless PNG frame safely even when debug_dir contains Unicode characters."""

@@ -11,7 +11,7 @@ from maa.context import Context
 from maa.custom_action import CustomAction
 
 from agent.coffee.runner import CoffeeMode, CoffeeShopRunner
-from agent.core.controller_io import MaaControllerAdapter
+from agent.core.controller_io import ControlStopped, MaaControllerAdapter
 from agent.core.logging_utils import create_logger
 
 _VALID_MODES: frozenset[str] = frozenset({"fast", "daily", "peak"})
@@ -99,17 +99,21 @@ class CoffeeShopRunLoopAction(CustomAction):
             logger.error("咖啡工坊任务参数校验失败: %s", exc)
             return False
 
-        adapter = MaaControllerAdapter(controller)
+        adapter = MaaControllerAdapter.from_tasker(tasker)
         runner = CoffeeShopRunner(
             adapter,
+            sleep_fn=adapter.sleep,
             mode=mode,
             max_claims=max_claims,
             stall_timeout_sec=stall_timeout_sec,
         )
         try:
             summary = runner.run()
+        except ControlStopped as exc:
+            logger.warning("咖啡工坊已中止：%s", exc)
+            return False
         except Exception as exc:
-            logger.exception("咖啡工坊自动化循环发生未预期异常: %s", exc)
+            logger.error("咖啡工坊自动化循环异常，已停止：%s", type(exc).__name__)
             return False
 
         logger.info(

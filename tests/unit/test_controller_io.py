@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 import pytest
 
-from agent.core.controller_io import FrameController, MaaControllerAdapter
+from agent.core.controller_io import ControlStopped, FrameController, MaaControllerAdapter
 from agent.core.coords import ResolutionError
 
 
@@ -73,6 +73,68 @@ def test_adapter_satisfies_frame_controller_protocol() -> None:
 def test_adapter_rejects_none_controller() -> None:
     with pytest.raises(ValueError, match="不能为空"):
         MaaControllerAdapter(None)
+
+
+@pytest.mark.parametrize(
+    "method,args",
+    [
+        ("click_1080p", (8, 10)),
+        ("swipe_1080p", (0, 0, 100, 100)),
+        ("move_1080p", (8, 10)),
+        ("click_key", (27,)),
+        ("key_down", (32,)),
+        ("screencap_1080p", ()),
+    ],
+)
+def test_stop_prevents_new_controller_operations(method, args):
+    ctrl = _FakeMaaController(None, support_move=True)
+    adapter = MaaControllerAdapter(ctrl, stopping=lambda: True)
+    with pytest.raises(ControlStopped, match="停止请求"):
+        getattr(adapter, method)(*args)
+    assert not ctrl.events
+
+
+def test_stop_interrupts_long_wait_but_releases_held_key():
+    ctrl = _FakeMaaController(None)
+    slept = []
+    adapter = MaaControllerAdapter(ctrl, sleep_fn=slept.append, stopping=lambda: bool(slept))
+    with pytest.raises(ControlStopped, match="停止请求"):
+        adapter.long_press_key(32, 2800)
+    assert slept == [0.1]
+    assert ctrl.events == [("key_down", 32), ("key_up", 32)]
+
+
+@pytest.mark.parametrize("raises", [True, False])
+def test_unconfirmed_key_down_always_attempts_release(raises):
+    ctrl = _FakeMaaController(None)
+
+    class MissingAck:
+        succeeded = False
+
+        def wait(self):
+            if raises:
+                raise OSError("missing acknowledgement")
+            return self
+
+    def send_down(vk):
+        ctrl.events.append(("key_down", vk))
+        return MissingAck()
+
+    ctrl.post_key_down = send_down
+    adapter = MaaControllerAdapter(ctrl)
+    with pytest.raises(OSError if raises else ControlStopped):
+        adapter.long_press_key(32, 1000)
+    assert ctrl.events == [("key_down", 32), ("key_up", 32)]
+
+
+def test_failed_click_stops_before_next_operation(monkeypatch):
+    ctrl = _FakeMaaController(None)
+    monkeypatch.setattr(_FakeJob, "succeeded", False)
+    adapter = MaaControllerAdapter(ctrl)
+    with pytest.raises(ControlStopped, match="点击失败"):
+        adapter.click_1080p(960, 540)
+        adapter.click_key(27)
+    assert ctrl.events == [("click", (640, 360))]
 
 
 def test_screencap_720p_upscales_to_1080p_and_scales_inputs() -> None:

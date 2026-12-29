@@ -445,7 +445,7 @@ def test_custom_action_options_ocr_bridge_and_no_global_controller_cache() -> No
     class StaminaPopupContext(FakeContext):
         def __init__(self) -> None:
             super().__init__()
-            self.tasker = SimpleNamespace(controller=fake_maa_ctrl)
+            self.tasker = SimpleNamespace(controller=fake_maa_ctrl, stopping=False)
 
         def run_recognition(self, entry: str, image: np.ndarray, override: dict) -> object:
             return SimpleNamespace(
@@ -456,6 +456,10 @@ def test_custom_action_options_ocr_bridge_and_no_global_controller_cache() -> No
     res_ok = action.run(StaminaPopupContext(), argv)  # type: ignore[arg-type]
     assert res_ok.success is True
     # Cancel button (788, 763) in 1080p scales to (525, 509) in 720p
+    assert fake_maa_ctrl.clicked == [(525, 509)]
+    stopped = StaminaPopupContext()
+    stopped.tasker.stopping = True
+    assert not action.run(stopped, argv).success
     assert fake_maa_ctrl.clicked == [(525, 509)]
     # Controller handle is never cached on the action instance
     assert not hasattr(action, "_controller")
@@ -469,6 +473,6 @@ def test_custom_action_options_ocr_bridge_and_no_global_controller_cache() -> No
             return FakeJob()
 
     failing_ctx = FakeContext()
-    failing_ctx.tasker = SimpleNamespace(controller=FailingScreencapController())
+    failing_ctx.tasker = SimpleNamespace(controller=FailingScreencapController(), stopping=False)
     res_err = action.run(failing_ctx, argv)  # type: ignore[arg-type]
     assert res_err.success is False

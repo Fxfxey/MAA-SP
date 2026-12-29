@@ -14,7 +14,7 @@ from maa.custom_action import CustomAction
 
 from agent.card_game.advise import SUPPORTED_STRATEGIES
 from agent.card_game.runner import CardGameRunner, OcrFunc
-from agent.core.controller_io import MaaControllerAdapter
+from agent.core.controller_io import ControlStopped, MaaControllerAdapter
 from agent.core.coords import LEGACY_BASE_SIZE, PIPELINE_BASE_SIZE, Rect, scale_rect
 from agent.core.logging_utils import create_logger
 
@@ -140,18 +140,22 @@ class CardGameRunLoopAction(CustomAction):
         auto_claim, strategy = resolve_card_action_options(context, argv)
         logger.info("启动竞秘·红藤秘弈循环（auto_claim=%s, strategy=%s）", auto_claim, strategy)
 
-        adapter = MaaControllerAdapter(controller)
+        adapter = MaaControllerAdapter.from_tasker(tasker)
         ocr_fn = build_context_ocr_fn(context)
         runner = CardGameRunner(
             adapter,
             ocr_fn,
             auto_claim=auto_claim,
             strategy=strategy,
+            sleep_fn=adapter.sleep,
         )
         try:
             result = runner.run()
+        except ControlStopped as exc:
+            logger.warning("竞秘已中止：%s", exc)
+            return CustomAction.RunResult(success=False)
         except Exception as exc:
-            logger.exception("竞秘·红藤秘弈循环发生未预期异常: %s", exc)
+            logger.error("竞秘·红藤秘弈循环异常，已停止：%s", type(exc).__name__)
             return CustomAction.RunResult(success=False)
 
         logger.info(
