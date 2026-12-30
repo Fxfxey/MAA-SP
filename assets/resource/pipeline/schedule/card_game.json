@@ -56,20 +56,7 @@
         ]
     },
     "CardGameWaitOverworld": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "expected": [
-                    "功能轮盘"
-                ],
-                "roi": [
-                    1130,
-                    665,
-                    135,
-                    45
-                ]
-            }
-        },
+        "recognition": {"type": "And", "param": {"all_of": ["__SceneWorldHud"]}},
         "action": {
             "type": "LongPressKey",
             "param": {
@@ -146,11 +133,27 @@
         },
         "next": [
             "CardGameExit"
-        ]
+        ],
+        "on_error": ["CardGameExit"]
     },
     "CardGameExit": {
         "next": [
-            "CommonClickCloseButton"
+            "CardGameCloseButton",
+            "CommonClickCloseButton",
+            "SceneRewardWorldReady"
         ]
+    },
+    "CardGameCloseButton": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": ["card/close_icon.png"],
+                "roi": [20, 10, 85, 80],
+                "threshold": 0.80
+            }
+        },
+        "action": {"type": "Click", "param": {"target": [55, 40, 30, 40]}},
+        "next": ["SceneRewardWorldReady"],
+        "on_error": ["CommonClickCloseButton"]
     }
 }

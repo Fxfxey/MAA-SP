@@ -6,6 +6,10 @@
             "description": "$preset.DailyFull.description",
             "task": [
                 {
+                    "name": "EnterWorld",
+                    "enabled": true
+                },
+                {
                     "name": "RealEstate",
                     "enabled": true
                 },

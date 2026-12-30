@@ -50,3 +50,23 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+
+---
+
+## 4. ok-sp
+
+- Repository: https://github.com/Xicheng-Z/ok-sp
+- Fixed commit: `1ca0b56106d534730f532a860d946abcbc365ef4`
+- License: GNU Affero General Public License v3.0 (AGPL-3.0)
+- Usage: Reference for training navigation, battle recognition and timing, budgets, queues, and settlement handling.
+
+---
+
+## 5. SilverRoutine
+
+- Repository: https://github.com/redcoolcol-prog/SilverRoutine
+- Fixed commit: `2d90dbd6e7d81157116fec677258b9b6ef28e624`
+- License: MIT License
+- Copyright: Copyright (c) 2026 SVHP contributors
+- Usage: Reference for training stamina plans, combat loop, reward search, settlement handling, and queue budgeting.

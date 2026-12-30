@@ -1,0 +1,13 @@
+{
+    "preset": [
+        {
+            "name": "MailAndAchievements",
+            "label": "$preset.MailAndAchievements.label",
+            "description": "$preset.MailAndAchievements.description",
+            "task": [
+                {"name": "MailRewards", "enabled": true},
+                {"name": "AchievementRewards", "enabled": true}
+            ]
+        }
+    ]
+}

@@ -92,6 +92,15 @@ def test_current_repo_passes_validation() -> None:
     assert validate_repo() == []
 
 
+def test_front_controller_uses_native_foreground_capture() -> None:
+    root = Path(__file__).resolve().parents[2]
+    interface = json.loads((root / "assets/interface.json").read_text(encoding="utf-8"))
+    controller = next(item for item in interface["controller"] if item["name"] == "Win32-Front")
+    assert controller["type"] == "Win32"
+    assert controller["win32"]["screencap"] == "ScreenDC"
+    assert controller["win32"]["mouse"] == controller["win32"]["keyboard"] == "Seize"
+
+
 def _repo_with_preset(root: Path, entries: list[dict[str, Any]]) -> Path:
     repo = _create_minimal_repo(
         root,

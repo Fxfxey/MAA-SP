@@ -1,7 +1,7 @@
 {
     "interface_version": 2,
     "name": "MAA-SP",
-    "version": "0.1.0-beta.2",
+    "version": "0.1.0-beta.3",
     "license": "AGPL-3.0",
     "languages": {
         "zh_cn": "locales/interface/zh_cn.json"
@@ -16,7 +16,7 @@
             "win32": {
                 "class_regex": "^UnrealWindow$",
                 "window_regex": "^(Silver\\s*Palace|白银之城)\\s*$",
-                "screencap": "PrintWindow",
+                "screencap": "ScreenDC",
                 "mouse": "Seize",
                 "keyboard": "Seize"
             }
@@ -80,10 +80,18 @@
         "tasks/CardAdvice.json",
         "tasks/CoffeeShop.json",
         "tasks/RewardInspection.json",
+        "tasks/ReputationStatus.json",
+        "tasks/TrainingStatus.json",
+        "tasks/TrainingSelect.json",
+        "tasks/TrainingCombat.json",
         "tasks/ClaimRewards.json",
+        "tasks/MailRewards.json",
+        "tasks/AchievementRewards.json",
         "tasks/RealEstate.json",
         "tasks/CloseGamePC.json",
         "tasks/preset/DailyFull.json",
+        "tasks/preset/DailyStatus.json",
+        "tasks/preset/MailAndAchievements.json",
         "tasks/preset/DailyRewardsOnly.json"
     ]
 }

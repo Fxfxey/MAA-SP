@@ -11,6 +11,11 @@ _TASKS = {
     "RealEstateEntry": ("estate", "地产领取"),
     "CityRoamingEntry": ("roaming", "城中漫游"),
     "DetectivePassEntry": ("pass", "侦探行令"),
+    "RewardClaimEntry": ("claim", "当前页领奖"),
+    "MailRewardsEntry": ("mail", "邮件附件"),
+    "AchievementRewardsEntry": ("achievement", "成就奖励"),
+    "TrainingEntry": ("training", "历练精力规划"),
+    "ReputationEntry": ("reputation", "声望巡查"),
 }
 
 
@@ -34,7 +39,18 @@ class DailyFailureSink(TaskerEventSink):
                 for node_id in reversed(task.node_id_list):
                     node = tasker.get_node_detail(node_id)
                     if node and node.name.lstrip("_").startswith(
-                        ("Login", "Scene", "RealEstate", "CityRoaming", "DetectivePass")
+                        (
+                            "Login",
+                            "Scene",
+                            "RealEstate",
+                            "CityRoaming",
+                            "DetectivePass",
+                            "RewardClaim",
+                            "MailRewards",
+                            "AchievementRewards",
+                            "Training",
+                            "Reputation",
+                        )
                     ):
                         last = node.name
                         break
@@ -43,9 +59,12 @@ class DailyFailureSink(TaskerEventSink):
         logger.error("%s失败，已停止。task_id=%d last_node=%s", label, detail.task_id, last)
         try:
             controller = tasker.controller
-            MaaControllerAdapter(controller).save_debug_frame(
-                controller.cached_image, f"{tag}_failed"
-            )
+            frame = controller.cached_image
+            if tag in {"mail", "claim"} and frame is not None:
+                frame = frame.copy()
+                height = frame.shape[0]
+                frame[height // 10 : height * 88 // 100] = 0
+            MaaControllerAdapter(controller).save_debug_frame(frame, f"{tag}_failed")
         except Exception as exc:
             logger.error("无法保存任务失败截图，错误类型为 %s。", type(exc).__name__)
 

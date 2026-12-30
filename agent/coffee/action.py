@@ -4,13 +4,19 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 from typing import Any, cast
 
+import cv2
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
+from maa.custom_recognition import CustomRecognition
 
 from agent.coffee.budget import integer_option
+from agent.coffee.claim_guard import ClaimGuard
+from agent.coffee.recovery import live_scene
 from agent.coffee.runner import CoffeeMode, CoffeeShopRunner
 from agent.coffee.schedule_ocr import make_balance_reader
 from agent.core.controller_io import ControlStopped, MaaControllerAdapter
@@ -18,6 +24,24 @@ from agent.core.logging_utils import create_logger
 
 _VALID_MODES: frozenset[str] = frozenset({"fast", "daily", "peak"})
 _ENTRY_NODE_NAME: str = "CoffeeShopEntry"
+
+
+@AgentServer.custom_recognition("CoffeeShopActive")
+class CoffeeShopActiveRecognition(CustomRecognition):
+    """Gate the normal task entry on a known coffee gameplay or settlement screen."""
+
+    def analyze(self, context: Context, argv: CustomRecognition.AnalyzeArg):
+        image = argv.image
+        if image is None or image.ndim != 3 or image.shape[2] != 3:
+            return None
+        height, width = image.shape[:2]
+        if width < 1280 or width * 9 != height * 16:
+            return None
+        frame = cv2.resize(image, (1920, 1080), interpolation=cv2.INTER_CUBIC)
+        scene = live_scene(frame)
+        if scene is None:
+            return None
+        return self.AnalyzeResult((0, 0, width, height), {"scene": scene})
 
 
 def _parse_json_param(raw_param: object) -> dict[str, Any]:
@@ -112,6 +136,7 @@ class CoffeeShopRunLoopAction(CustomAction):
                 reserve=reserve,
                 read_balance=make_balance_reader(context) if mode == "fast" else None,
                 stall_timeout_sec=stall_timeout_sec,
+                claim_guard=ClaimGuard(Path(os.environ.get("PI_USER_DATA_DIR") or ".")),
             )
         except (TypeError, ValueError) as exc:
             logger.error("咖啡工坊任务参数校验失败: %s", exc)

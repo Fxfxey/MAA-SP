@@ -220,9 +220,10 @@ def test_template_match_nodes_on_real_captures(
 
 OCR_PIPELINE_CASES: list[tuple[str, str, str]] = [
     ("cap_001.png", "__RealEstateMenuLabel", "地产"),
-    ("cap_014.png", "__SceneWorldCandidate", "功能轮盘"),
-    ("cap_015.png", "__SceneEnterMenuPressEsc", "功能轮盘"),
-    ("cap_014.png", "SceneRewardWorldReady", "功能轮盘"),
+    ("cap_067.png", "RealEstateClickReportOneKeyAssist", "一键协助"),
+    ("cap_073.png", "GiftCharacterClickProfileGift", "赠礼"),
+    ("cap_014.png", "__SceneWorldHud", "功能轮盘"),
+    ("cap_015.png", "__SceneWorldHud", "功能轮盘"),
     ("cap_001.png", "__DetectivePassMenuLabel", "侦探行令"),
     ("cap_001.png", "__SceneOpenCityTrendsFromMenu", "城中动向"),
     ("cap_001.png", "__CityRoamingMenuLabel", "待办事项"),
@@ -235,7 +236,6 @@ OCR_PIPELINE_CASES: list[tuple[str, str, str]] = [
     ("cap_012.png", "RealEstateInAssistOverview", "协助总览"),
     ("cap_012.png", "RealEstateAssistFull", "已达到协助上限"),
     ("cap_013.png", "CoffeeShopMapFastTravel", "快速移动"),
-    ("cap_014.png", "CoffeeShopWaitOverworld", "功能轮盘"),
     ("cap_016.png", "CoffeeShopInMenu", "日常营业"),
     ("cap_017.png", "CardGameMapFastTravel", "快速移动"),
     ("cap_018.png", "CardGameInMain", "挑战"),
@@ -245,7 +245,6 @@ OCR_PIPELINE_CASES: list[tuple[str, str, str]] = [
     ("cap_021.png", "SceneClaimMonthlyCard", "点击领取"),
     ("cap_022.png", "__CityRoamingTaskRowLabel", "领取"),
     ("cap_024.png", "RealEstateClickClaimable", "已达上限"),
-    ("cap_024.png", "RealEstateClickCompletedAssistBubble", "协助完成"),
     ("cap_025.png", "RealEstateAssistReportPopup", "协助报告"),
     ("cap_025.png", "RealEstateClickReportOneKeyAssist", "一键协助"),
     ("cap_026.png", "DetectivePassClaimChronicle", "一键收取"),
@@ -261,7 +260,33 @@ OCR_PIPELINE_CASES: list[tuple[str, str, str]] = [
     ("cap_037.png", "GiftCharacterConfirmSend", "赠送"),
     ("cap_039.png", "SceneCloseRewardPopup", "点击空白区域关闭"),
     ("cap_040.png", "SceneCloseRewardPopup", "点击空白区域关闭"),
+    ("cap_075.png", "TrainingSelectCategory", "日常筹备"),
+    ("cap_076.png", "TrainingSelectStage", "燃烧实验"),
+    ("cap_078.png", "TrainingSelectStage", "狼王的狩猎"),
+    ("cap_081.png", "TrainingSelectStage", "永恒与瞬息"),
+    ("cap_081.png", "TrainingSelectDifficulty", "60"),
 ]
+
+
+@pytest.mark.parametrize(
+    ("frame", "expected"),
+    [
+        ("start", (True, True, True, True, False)),
+        ("active", (True, True, True, False, False)),
+        ("attack", (True, True, True, False, False)),
+        ("overworld", (False, False, False, False, False)),
+        ("claim", (False, False, False, False, True)),
+    ],
+)
+def test_training_combat_recording(maa_harness, frame, expected):
+    capture = f"training_combat_{frame}.png"
+    if not maa_harness.has_ocr or not (CAPTURES_DIR / capture).exists():
+        pytest.skip("Local training combat recording and OCR required")
+    nodes = ("Timer", "SkillKey", "Objective", "UltimateReady", "RewardTitle")
+    results = tuple(
+        maa_harness.recognize_node(f"__TrainingCombat{node}", capture).hit for node in nodes
+    )
+    assert results == expected
 
 
 @pytest.mark.parametrize(
@@ -305,6 +330,26 @@ def test_ocr_pipeline_nodes_on_real_captures(
     )
 
 
+def test_world_hud_when_ocr_merges_the_tab_key(maa_harness: _SubprocessMaaHarness) -> None:
+    capture = "world_estate_failed.png"
+    if not maa_harness.has_ocr or not (CAPTURES_DIR / capture).is_file():
+        pytest.skip("Requires local estate failure capture and OCR models")
+
+    legacy = maa_harness.diagnose_ocr(capture, (1130, 665, 135, 45))
+    assert any("功能轮盘" in label and "Tab" in label for label, _, _ in legacy)
+    for node in (
+        "__SceneWorldCandidate",
+        "__SceneEnterMenuPressEsc",
+        "SceneRewardWorldReady",
+        "LoginWorldReady",
+        "CoffeeShopWaitOverworld",
+        "CardGameWaitOverworld",
+    ):
+        assert maa_harness.recognize_node(node, capture).hit
+        assert not maa_harness.recognize_node(node, "cap_001.png").hit
+        assert not maa_harness.recognize_node(node, "cap_060.png").hit
+
+
 def _emit_ipc(payload: dict[str, Any]) -> None:
     sys.stdout.write(_IPC_PREFIX + json.dumps(payload, ensure_ascii=False) + "\n")
     sys.stdout.flush()
@@ -333,6 +378,30 @@ def test_reward_inspection_nodes(maa_harness, capture, expected):
             break
     else:
         assert expected is None
+
+
+@pytest.mark.parametrize(
+    ("capture", "node"),
+    [
+        ("cap_066.png", "RealEstateClickCompletedAssistBubble"),
+        ("cap_067.png", "RealEstateClickReportOneKeyAssist"),
+        ("cap_073.png", "GiftCharacterClickProfileGift"),
+    ],
+)
+def test_multi_screen_daily_actions_replay(maa_harness, capture, node):
+    if not maa_harness.has_ocr or not (CAPTURES_DIR / capture).is_file():
+        pytest.skip("Requires local captures and OCR models")
+    summary = maa_harness.recognize_node(node, capture)
+    assert summary.hit, (capture, node)
+
+
+def test_card_game_close_icon_on_real_match_capture(maa_harness):
+    capture = "cap_071.png"
+    if not (CAPTURES_DIR / capture).is_file():
+        pytest.skip("Requires the local redvine match capture")
+    assert maa_harness.recognize_node("CardGameCloseButton", capture).hit
+    for other in ("cap_001.png", "cap_066.png", "cap_069.png", "cap_073.png"):
+        assert not maa_harness.recognize_node("CardGameCloseButton", other).hit
 
 
 def _run_worker(bundle_dir: Path) -> int:

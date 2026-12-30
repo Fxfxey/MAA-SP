@@ -36,6 +36,8 @@ class _State:
     cups: int = 0
     quitting: bool = False
     quit_action: Literal["esc", "exit", "confirm"] | None = None
+    resume_action: Literal["cancel_end", "continue"] | None = None
+    adopted_round: bool = False
     peak_tab_sent: bool = False
     submitted_step: int | None = None
     reset_sent: bool = False

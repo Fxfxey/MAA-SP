@@ -162,7 +162,8 @@
             "[JumpBack]SceneCollectMonthlyOnce",
             "[JumpBack]SceneWaitLoadingExit",
             "__SceneEnterMenuClickHome",
-            "__SceneWorldCandidate"
+            "__SceneWorldCandidate",
+            "__SceneRetryMenu"
         ]
     },
     "__SceneEnterMenuClickHome": {
@@ -189,24 +190,21 @@
             "__SceneWorldCandidate"
         ]
     },
-    "__SceneWorldCandidate": {
+    "__SceneWorldHud": {
         "recognition": {
             "type": "OCR",
             "param": {
                 "expected": ["^功能轮盘$"],
-                "roi": [1130, 665, 135, 45]
+                "roi": [1158, 682, 56, 20]
             }
-        },
+        }
+    },
+    "__SceneWorldCandidate": {
+        "recognition": {"type": "And", "param": {"all_of": ["__SceneWorldHud"]}},
         "next": ["__SceneEnterMenuPressEsc"]
     },
     "__SceneEnterMenuPressEsc": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "expected": ["^功能轮盘$"],
-                "roi": [1130, 665, 135, 45]
-            }
-        },
+        "recognition": {"type": "And", "param": {"all_of": ["__SceneWorldHud"]}},
         "action": {
             "type": "ClickKey",
             "param": {
@@ -216,17 +214,18 @@
             }
         },
         "next": [
-            "SceneInMenu"
+            "SceneInMenu",
+            "__SceneRetryMenu"
         ]
     },
+    "__SceneRetryMenu": {
+        "recognition": {"type": "And", "param": {"all_of": ["__SceneWorldHud"]}},
+        "action": {"type": "ClickKey", "param": {"key": [27]}},
+        "timeout": 3000,
+        "next": ["SceneInMenu"]
+    },
     "SceneRewardWorldReady": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "expected": ["^功能轮盘$"],
-                "roi": [1130, 665, 135, 45]
-            }
-        }
+        "recognition": {"type": "And", "param": {"all_of": ["__SceneWorldHud"]}}
     },
     "SceneReturnToWorld": {
         "next": [

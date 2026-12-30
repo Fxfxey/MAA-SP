@@ -52,8 +52,18 @@
             "param": {}
         },
         "next": [
+            "GiftCharacterClickProfileGift",
+            "GiftCharacterSelectGiveGift",
             "GiftCharacterClickSummon"
         ]
+    },
+    "GiftCharacterClickProfileGift": {
+        "recognition": {
+            "type": "OCR",
+            "param": {"expected": ["赠礼"], "roi": [500, 130, 110, 60]}
+        },
+        "action": {"type": "Click", "param": {"target": [520, 145, 65, 35]}},
+        "next": ["GiftCharacterInGiftUI"]
     },
     "GiftCharacterClickSummon": {
         "recognition": {
@@ -113,21 +123,15 @@
                 "expected": [
                     "赠送礼物"
                 ],
-                "roi": [
-                    905,
-                    345,
-                    235,
-                    60
-                ]
+                "roi": [905, 345, 235, 60]
             }
         },
         "action": {
             "type": "Click",
             "param": {}
         },
-        "next": [
-            "GiftCharacterInGiftUI"
-        ]
+        "next": ["GiftCharacterInGiftUI"],
+        "on_error": ["GiftCharacterDone"]
     },
     "GiftCharacterInGiftUI": {
         "recognition": {

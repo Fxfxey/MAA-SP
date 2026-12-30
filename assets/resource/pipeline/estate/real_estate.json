@@ -201,27 +201,21 @@
     },
     "RealEstateClickCompletedAssistBubble": {
         "recognition": {
-            "type": "OCR",
+            "type": "And",
             "param": {
-                "expected": [
-                    "协助完成",
-                    "可领取奖励"
-                ],
-                "roi": [
-                    985,
-                    65,
-                    285,
-                    85
-                ]
+                "all_of": ["__RealEstateAssistReadyLabel"],
+                "box_index": 0
             }
         },
-        "action": {
-            "type": "Click",
-            "param": {}
-        },
+        "action": {"type": "Click", "param": {"target": [1200, 78, 60, 60]}},
         "next": [
             "RealEstateAssistReportPopup"
         ]
+    },
+    "__RealEstateAssistReadyLabel": {
+        "recognition": "OCR",
+        "expected": ["协助完成", "可领取奖励"],
+        "roi": [985, 65, 285, 85]
     },
     "RealEstateBadgeUnassigned": {
         "recognition": {

@@ -2,6 +2,7 @@
     "CoffeeShopEntry": {
         "next": [
             "CoffeeShopInMenu",
+            "CoffeeShopResume",
             "CoffeeShopMapFastTravel",
             "CoffeeShopPressInteractF",
             "CoffeeShopOpenFromUniversalAffairs",
@@ -56,20 +57,7 @@
         ]
     },
     "CoffeeShopWaitOverworld": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "expected": [
-                    "功能轮盘"
-                ],
-                "roi": [
-                    1130,
-                    665,
-                    135,
-                    45
-                ]
-            }
-        },
+        "recognition": {"type": "And", "param": {"all_of": ["__SceneWorldHud"]}},
         "action": {
             "type": "LongPressKey",
             "param": {
@@ -146,11 +134,25 @@
         },
         "next": [
             "CoffeeShopExit"
-        ]
+        ],
+        "on_error": ["CoffeeShopExit"]
+    },
+    "CoffeeShopResume": {
+        "recognition": {"type": "Custom", "param": {"custom_recognition": "CoffeeShopActive"}},
+        "next": ["CoffeeShopInvokeAgent"]
     },
     "CoffeeShopExit": {
         "next": [
-            "CommonClickCloseButton"
+            "SceneRewardWorldReady",
+            "__CoffeeShopCloseMenu"
         ]
+    },
+    "__CoffeeShopCloseMenu": {
+        "recognition": {
+            "type": "And",
+            "param": {"all_of": ["CommonClickCloseButton", "CoffeeShopInMenu"], "box_index": 0}
+        },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["SceneRewardWorldReady"]
     }
 }

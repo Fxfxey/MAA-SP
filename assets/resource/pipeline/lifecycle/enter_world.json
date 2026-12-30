@@ -79,13 +79,7 @@
         "next": ["LoginWorldReady"]
     },
     "LoginWorldReady": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "expected": ["^功能轮盘$"],
-                "roi": [1130, 665, 135, 45]
-            }
-        },
+        "recognition": {"type": "And", "param": {"all_of": ["__SceneWorldHud"]}},
         "action": {"type": "DoNothing", "param": {}}
     }
 }

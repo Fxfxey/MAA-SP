@@ -1,0 +1,12 @@
+{
+    "task": [
+        {
+            "name": "TrainingCombat",
+            "label": "$task.TrainingCombat.label",
+            "description": "$task.TrainingCombat.description",
+            "entry": "TrainingCombatEntry",
+            "group": ["daily_rewards"],
+            "controller": ["Win32-Front"]
+        }
+    ]
+}

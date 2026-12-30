@@ -1,0 +1,178 @@
+{
+    "ReputationEntry": {
+        "next": [
+            "ReputationRead",
+            "ReputationOpen",
+            "[JumpBack]__SceneWorldCandidate"
+        ]
+    },
+    "__ReputationLabel": {
+        "recognition": "OCR",
+        "roi": [606, 171, 65, 28],
+        "expected": ["^声望$"]
+    },
+    "__ReputationMenuLevel": {
+        "recognition": "OCR",
+        "roi": [590, 102, 100, 71],
+        "expected": [
+            "^[1-9][0-9]{0,2}$"
+        ]
+    },
+    "ReputationOpen": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["__ReputationMenuLevel", "__ReputationLabel", "SceneInMenu"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [635, 135, 10, 10]
+            }
+        },
+        "next": ["ReputationRead"]
+    },
+    "__ReputationLevel": {
+        "recognition": "OCR",
+        "roi": [65, 112, 72, 58],
+        "expected": [
+            "^[1-9][0-9]{0,2}$"
+        ]
+    },
+    "__ReputationProgress": {
+        "recognition": "OCR",
+        "roi": [152, 144, 84, 26],
+        "expected": [
+            "^[0-9]+\\s*[/／]\\s*[0-9]+$"
+        ]
+    },
+    "__ReputationStatus": {
+        "recognition": "OCR",
+        "roi": [960, 630, 135, 47],
+        "expected": ["^(已领取|未达到该等级)$"]
+    },
+    "TrainingEntry": {
+        "next": [
+            "TrainingRead",
+            "TrainingSwitch",
+            "TrainingOpen",
+            "[JumpBack]__SceneWorldCandidate"
+        ]
+    },
+    "TrainingOpen": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["__CityRoamingMenuLabel", "SceneInMenu"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "next": ["TrainingRead", "TrainingSwitch"]
+    },
+    "__TrainingTab": {
+        "recognition": "OCR",
+        "roi": [420, 135, 89, 44],
+        "expected": ["^1?历练$"]
+    },
+    "TrainingSwitch": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["__TrainingTab", "CityRoamingInPage"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [448, 155, 14, 9]
+            }
+        },
+        "next": ["TrainingRead"]
+    },
+    "__TrainingPoints": {
+        "recognition": "OCR",
+        "roi": [1046, 23, 65, 33],
+        "expected": [
+            "^[0-9]{1,3}\\s*[/／]\\s*240$"
+        ]
+    },
+    "TrainingRead": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["__CityRoamingTrainingTitle", "__TrainingPoints"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ReadDailyStatus"
+            }
+        },
+        "next": ["TrainingReport"]
+    },
+    "TrainingReport": {
+        "next": ["TrainingHome"]
+    },
+    "TrainingHome": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["CommonClickHomeButton", "__CityRoamingTrainingTitle", "__TrainingPoints"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "next": ["SceneRewardWorldReady", "SceneInMenu"]
+    },
+    "ReputationRead": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["RewardInspectReputation", "__ReputationStatus"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ReadDailyStatus"
+            }
+        },
+        "next": ["ReputationReport"]
+    },
+    "ReputationReport": {
+        "next": ["ReputationHome"]
+    },
+    "ReputationHome": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["CommonClickHomeButton", "RewardInspectReputation", "__ReputationStatus"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "next": ["SceneRewardWorldReady", "SceneInMenu"]
+    }
+}

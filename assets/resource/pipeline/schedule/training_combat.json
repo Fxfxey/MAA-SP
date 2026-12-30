@@ -1,0 +1,28 @@
+{
+    "TrainingCombatEntry": {
+        "action": {"type": "Custom", "param": {"custom_action": "RunTrainingCombat"}}
+    },
+    "__TrainingCombatTimer": {
+        "recognition": {"type": "TemplateMatch", "param": {
+            "template": ["training/timer.png"], "roi": [590, 100, 35, 35], "threshold": 0.78
+        }}
+    },
+    "__TrainingCombatSkillKey": {
+        "recognition": {"type": "TemplateMatch", "param": {
+            "template": ["training/skill_key.png"], "roi": [1160, 580, 32, 38], "threshold": 0.70
+        }}
+    },
+    "__TrainingCombatObjective": {
+        "recognition": {"type": "OCR", "param": {
+            "roi": [36, 166, 172, 22], "expected": ["击败所有敌人\\s*[:：]?\\s*[0-9]+\\s*[/／]\\s*[0-9]+"]
+        }}
+    },
+    "__TrainingCombatUltimateReady": {
+        "recognition": {"type": "TemplateMatch", "param": {
+            "template": ["training/ultimate_ready.png"], "roi": [1093, 617, 77, 74], "threshold": 0.81
+        }}
+    },
+    "__TrainingCombatRewardTitle": {
+        "recognition": {"type": "OCR", "param": {"roi": [310, 174, 95, 41], "expected": ["^领取奖励$"]}}
+    }
+}

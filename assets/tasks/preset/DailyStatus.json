@@ -1,0 +1,13 @@
+{
+    "preset": [
+        {
+            "name": "DailyStatus",
+            "label": "$preset.DailyStatus.label",
+            "description": "$preset.DailyStatus.description",
+            "task": [
+                {"name": "ReputationStatus", "enabled": true},
+                {"name": "TrainingStatus", "enabled": true}
+            ]
+        }
+    ]
+}

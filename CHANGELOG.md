@@ -5,7 +5,69 @@ All notable changes to MAA-SP will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# MAA-SP 0.1.0-beta.3
+
+发布日期 / Published: 2026-12-30
+
+## 中文
+
+### 新增
+- 新增历练选关任务，支持实拍覆盖的分类、关卡和 30/60 点费用档位。
+- 新增历练单场战斗任务，支持手动进场后的普通历练接管、目标识别、Q 尝试和战斗结束停留。
+- 增加统一历练副本清单与精力预算逻辑，覆盖预留精力、场数上限和总预算。
+- 更新三个上游项目的复用规则与第三方许可记录。
+
+### 变更
+- 历练精力巡查复用统一副本费用清单。
+
+### 修复
+- 修正 SilverRoutine 上游功能范围记录。
+
+## English
+
+### Added
+- Added training stage selection for the categories, stages, and 30/60-point costs covered by local captures.
+- Added a single-run training combat task for manually entered ordinary training, objective recognition, Q attempts, and safe stop after combat.
+- Added a shared training target catalog and stamina budget logic with reserves, round limits, and total budgets.
+- Updated upstream reuse rules and third-party license records for the three reference projects.
+
+### Changed
+- Training stamina reports now use the shared target cost catalog.
+
+### Fixed
+- Corrected the documented SilverRoutine feature scope.
+
 ## [Unreleased]
+
+### 新增
+- 新增「日常巡查」预设，支持查看声望进度和估算历练次数，可预留 0、30、60 或 120 点精力。
+- 新增「领取邮件附件」「领取成就奖励」及「邮件与成就」预设，支持从大世界或主菜单自动进入并返回。
+
+### Added
+- Added reputation and training stamina reports with configurable reserves and a combined daily check preset.
+- Added mail and achievement collection tasks and a combined preset with automatic navigation from the world or main menu.
+
+### 变更
+- 前台控制器使用 ScreenDC，在任务取帧时尝试将已绑定的游戏窗口切回前台。
+
+### Changed
+- The foreground controller uses ScreenDC to attempt to bring the bound game window to the foreground when capturing a frame.
+
+### 修复
+- 将「自动打开游戏」后的进场流程加入完整日常预设。
+- 地产协助改为点击实测圆形按钮，赠礼侧写页优先处理已有「赠礼」按钮。
+- 红藤任务失败后运行关闭流程，并加入牌桌专用退出按钮识别。
+- 咖啡暂停页退出点击移至实测按钮中心。
+- 修复大世界「功能轮盘」与 Tab 键提示被合并识别时，日常任务无法自动打开主菜单的问题。
+- 咖啡工坊可以在暂停、制作和结算画面重新接管。速刷点击暂停页的退出图标，待确认的领奖在重跑时会阻止重复提交。
+
+### Fixed
+- Included world entry after launcher startup in the full-daily preset.
+- Aligned estate assist and profile gift actions with the observed buttons.
+- Routed card task failure through cleanup and added the game-specific exit icon.
+- Recentered the coffee pause-screen exit click.
+- Restored automatic menu entry when the world HUD grouped the function wheel label with its Tab shortcut.
+- Enabled coffee shop recovery from live gameplay and settlement screens and blocked duplicate claims after interrupted runs.
 
 # MAA-SP 0.1.0-beta.2
 

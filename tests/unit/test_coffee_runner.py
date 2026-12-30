@@ -65,7 +65,7 @@ def test_fast_unverified_or_below_reserve_cannot_claim(tmp_path, balances):
 @pytest.mark.parametrize("balance,limit", [(40, 3), (80, 1)])
 def test_fast_exits_once_at_reserve_or_limit(tmp_path, balance, limit):
     claim = _make_claim3_frame(red_cost=False)
-    receipt = _paste(_blank(), "exit", "again")
+    receipt = _paste(_blank(), "done", "exit", "again")
     result, ctrl = _budget_run(tmp_path, [claim] * 3 + [receipt], [balance] * 2, limit=limit)
     assert result.success and result.claims == 1
     assert ctrl.clicks == [UI_COORDS_1080P["claim3"], UI_COORDS_1080P["exit"]]
@@ -90,18 +90,23 @@ def test_fast_claim_cannot_restart_without_receipt(tmp_path):
 @pytest.mark.parametrize("second", [60, 59, 41])
 def test_fast_second_claim_requires_full_deduction(tmp_path, second):
     claim = _make_claim3_frame(red_cost=False)
-    receipt = _paste(_blank(), "exit", "again")
+    receipt = _paste(_blank(), "done", "exit", "again")
+    menu = _make_daily_menu_frame([3] * 7, highlighted=6)
     result, ctrl = _budget_run(
-        tmp_path, [claim] * 3 + [receipt] * 2 + [claim], [60, 60, second, second]
+        tmp_path,
+        [menu] * 3 + [claim] * 3 + [receipt] * 2 + [claim],
+        [60, 60, 60, 60, second, second],
     )
     assert not result.success and result.claims == 1
-    assert ctrl.clicks == [UI_COORDS_1080P["claim3"], UI_COORDS_1080P["retry_claim"]]
+    assert ctrl.clicks == [
+        UI_COORDS_1080P[name] for name in ("daily_start", "claim3", "retry_claim")
+    ]
 
 
 @pytest.mark.parametrize("clean_first", [False, True])
 def test_failure_screen_cannot_confirm_a_claim(tmp_path, clean_first):
     claim = _make_claim3_frame(red_cost=False)
-    receipt = [_paste(_blank(), "exit", "again")] if clean_first else []
+    receipt = [_paste(_blank(), "done", "exit", "again")] if clean_first else []
     conflict = _paste(_blank(), "failed", "exit", "again")
     result, ctrl = _budget_run(tmp_path, [claim] * 3 + receipt + [conflict], [60, 60])
     assert not result.success and not result.claims
@@ -117,14 +122,25 @@ def test_claim_button_stalls_without_resubmission(tmp_path):
 
 def test_three_paid_rounds_confirmed_then_exit(tmp_path):
     claim = _make_claim3_frame(red_cost=False)
-    receipt = _paste(_blank(), "exit", "again")
+    receipt = _paste(_blank(), "done", "exit", "again")
+    menu = _make_daily_menu_frame([3] * 7, highlighted=6)
     result, ctrl = _budget_run(
-        tmp_path, ([claim] * 3 + [receipt] * 2) * 3, [100, 100, 80, 80, 60, 60]
+        tmp_path,
+        [menu] * 3 + ([claim] * 3 + [receipt] * 2) * 3,
+        [100, 100, 100, 100, 80, 80, 60, 60],
     )
     assert result.claims == 3 and result.success
     assert ctrl.clicks == [
         UI_COORDS_1080P[name]
-        for name in ("claim3", "retry_claim", "claim3", "retry_claim", "claim3", "exit")
+        for name in (
+            "daily_start",
+            "claim3",
+            "retry_claim",
+            "claim3",
+            "retry_claim",
+            "claim3",
+            "exit",
+        )
     ]
 
 
@@ -145,9 +161,10 @@ def test_fast_quit_static_frames_never_repeat(tmp_path, screen, button):
 def test_stale_retry_or_reset_waits_for_new_gameplay(tmp_path, markers, target):
     start = _paste(_blank(), "beans")
     frozen = _paste(_blank(), *markers)
-    result, ctrl = _budget_run(tmp_path, [start, frozen], [])
+    menu = _make_daily_menu_frame([3] * 7, highlighted=6)
+    result, ctrl = _budget_run(tmp_path, [menu] * 3 + [start, frozen], [80, 80])
     assert not result.success
-    assert ctrl.clicks == [UI_COORDS_1080P[target]]
+    assert ctrl.clicks == [UI_COORDS_1080P["daily_start"], UI_COORDS_1080P[target]]
 
 
 def test_quit_does_not_send_escape_on_unknown_screen(tmp_path):
@@ -336,7 +353,7 @@ def test_fast_mode_state_transition_make_cups_quit_claim_retry(tmp_path: Path) -
         if scr == "claim3_white":
             return _make_claim3_frame(red_cost=False)
         if scr == "post_claim":
-            return _paste(_blank(), "exit", "again")
+            return _paste(_blank(), "done", "exit", "again")
         return _make_claim3_frame(red_cost=True)
 
     ctrl = FakeFrameController(provider, tmp_path, on_click=on_click, on_key=on_key)
@@ -393,7 +410,7 @@ def test_daily_and_peak_modes_and_minigames(tmp_path: Path) -> None:
             return _paste(_blank(), "done", "rating")
         if scr == "claim3":
             return _make_claim3_frame(red_cost=False)
-        return _paste(_blank(), "exit", "again")
+        return _paste(_blank(), "done", "exit", "again")
 
     ctrl_peak = FakeFrameController(peak_provider, tmp_path, on_click=peak_click)
     summary_peak = CoffeeShopRunner(

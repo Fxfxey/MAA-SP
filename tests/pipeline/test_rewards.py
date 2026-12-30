@@ -76,7 +76,29 @@ def test_rewards_only_never_reaches_dispatch_or_other_activities() -> None:
     )
 
 
-def test_rewards_replay(tmp_path: Path) -> None:
+def test_mail_and_achievement_preset_only_opens_requested_pages() -> None:
+    preset_file = "tasks/preset/MailAndAchievements.json"
+    imports = _load("interface.json")["import"]
+    assert preset_file in imports
+    tasks = _load(preset_file)["preset"][0]["task"]
+    assert [task["name"] for task in tasks if task["enabled"]] == [
+        "MailRewards",
+        "AchievementRewards",
+    ]
+    nodes = _load("resource/pipeline/common/extra_rewards.json")
+    for task in tasks:
+        name = task["name"]
+        filename = f"tasks/{name}.json"
+        assert filename in imports
+        assert _load(filename)["task"][0]["entry"] == name + "Entry"
+        assert nodes[name + "Claim"]["next"] == [name + "Popup", name + "Empty"]
+        assert nodes[name + "Popup"]["next"] == [name + "Empty"]
+        assert nodes[name + "Empty"]["next"] == [name + "Home"]
+        assert nodes[name + "Home"]["next"] == ["SceneRewardWorldReady", "SceneInMenu"]
+
+
+@pytest.mark.parametrize("scope", ["daily", "extra"])
+def test_rewards_replay(tmp_path: Path, scope: str) -> None:
     from tools.build_install import copy_ocr_models, resolve_local_ocr_dir
 
     if not (CAPTURES / "cap_051.png").is_file():
@@ -87,7 +109,9 @@ def test_rewards_replay(tmp_path: Path) -> None:
         pytest.skip("Local OCR weights not available")
     shutil.copytree(ASSETS / "resource", tmp_path / "resource")
     copy_ocr_models(models, tmp_path)
-    subprocess.run([sys.executable, __file__], cwd=tmp_path, timeout=240, check=True)
+    if scope == "extra" and not (CAPTURES / "cap_059.png").is_file():
+        pytest.skip("Requires local mail and achievement captures")
+    subprocess.run([sys.executable, __file__, scope], cwd=tmp_path, timeout=240, check=True)
 
 
 def _run() -> None:
@@ -101,8 +125,9 @@ def _run() -> None:
     from agent.lifecycle.login_debug import DailyFailureSink
 
     @lru_cache
-    def frame(i: int) -> np.ndarray:
-        data = np.frombuffer((CAPTURES / f"cap_{i:03d}.png").read_bytes(), dtype=np.uint8)
+    def frame(i: int | str) -> np.ndarray:
+        filename = f"cap_{i:03d}.png" if isinstance(i, int) else i
+        data = np.frombuffer((CAPTURES / filename).read_bytes(), dtype=np.uint8)
         return cv2.resize(cv2.imdecode(data, 1), (1280, 720), interpolation=cv2.INTER_AREA)
 
     class Replay(CustomController):
@@ -193,6 +218,8 @@ def _run() -> None:
         if after:
             saved = cv2.imdecode(np.frombuffer(after.pop().read_bytes(), dtype=np.uint8), 1)
             assert not saved[693:, :160].any()
+            if entry in {"MailRewardsEntry", "RewardClaimEntry"}:
+                assert not saved[72:633].any()
         return names
 
     home = (1145, 10, 70, 65)
@@ -202,7 +229,41 @@ def _run() -> None:
     gift = (190, 200, 60, 295)
     reward = (480, 615, 320, 75)
     claim = (805, 610, 270, 80)
-    names = run("RealEstateEntry", [14, 1, 24, 11, 14], [27, estate, income, home])
+    if sys.argv[1:] == ["extra"]:
+        envelope = (930, 208, 28, 19)
+        mail = (210, 638, 90, 32)
+        arrow = (1106, 331, 27, 28)
+        achievements = (945, 304, 67, 35)
+        collect = (1090, 640, 151, 38)
+        run("MailRewardsEntry", [14, 56, 57, 40, 52, 14], [27, envelope, mail, reward, home])
+        run("MailRewardsEntry", [1, 52, 14], [envelope, home])
+        run("MailRewardsEntry", [58, 52, 14], [envelope, home])
+        run("MailRewardsEntry", [57, 57], [mail], success=False)
+        run("MailRewardsEntry", [57, 40, 40], [mail, reward], success=False)
+        run("MailRewardsEntry", [59], [], success=False)
+        run(
+            "AchievementRewardsEntry",
+            [14, 56, 58, 59, 40, 55, 14],
+            [27, arrow, achievements, collect, reward, home],
+        )
+        run("AchievementRewardsEntry", [1, 58, 55, 14], [arrow, achievements, home])
+        run("AchievementRewardsEntry", [58, 55, 14], [achievements, home])
+        run("AchievementRewardsEntry", [59, 43], [collect], success=False)
+        run("AchievementRewardsEntry", [59, 59], [collect], success=False)
+        run(
+            "AchievementRewardsEntry",
+            [59],
+            [],
+            success=False,
+            disable=("AchievementRewardsReady",),
+        )
+        run("RewardClaimEntry", [43], [], success=False)
+        run("RewardClaimEntry", [57, 57], [mail], success=False)
+        run("RewardClaimEntry", [59, 40, 55], [collect, reward])
+        return
+    failed_world = "world_estate_failed.png"
+    world = failed_world if (CAPTURES / failed_world).is_file() else 14
+    names = run("RealEstateEntry", [world, 1, 24, 11, world], [27, estate, income, home])
     assert names.index("__SceneWorldCandidate") < names.index("__SceneEnterMenuPressEsc")
     assert "RealEstateConfirmClaimed" in names
     run("RealEstateEntry", [12, 1, 6, 11, 14], [home, estate, income, home])
@@ -211,10 +272,14 @@ def _run() -> None:
     run("RealEstateEntry", [19, 11, 14], [(345, 615, 260, 75), home])
     run("RealEstateEntry", [1], [], success=False, disable=("RealEstateOpenFromMenu",))
     run("RealEstateEntry", [43], [], success=False)
-    run("RealEstateEntry", [14, 14], [27], success=False)
+    run("RealEstateEntry", [14, 14], [27, 27], success=False)
     run("RealEstateEntry", [6, 6], [income], success=False)
     run("RealEstateEntry", [11, 11], [home], success=False)
-    run("CityRoamingEntry", [1, 51, 41, 14], [(325, 255, 100, 95), (192, 130, 130, 56), home])
+    run(
+        "CityRoamingEntry",
+        [world, 1, 51, 41, world],
+        [27, (325, 255, 100, 95), (192, 130, 130, 56), home],
+    )
     run("CityRoamingEntry", [22, 23, 40, 41, 14], [row, gift, reward, home])
     run("CityRoamingEntry", [22, 41, 23, 41, 14], [row, gift, home], delay=(1, 3.0))
     run("CityRoamingEntry", [22, 41, 14], [row, home])
@@ -224,8 +289,9 @@ def _run() -> None:
     run("CityRoamingEntry", [23, 40, 40], [gift, reward], success=False)
     names = run(
         "DetectivePassEntry",
-        [1, 26, 40, 3, 27, 40, 2, 14],
+        [world, 1, 26, 40, 3, 27, 40, 2, world],
         [
+            27,
             (925, 255, 110, 95),
             claim,
             reward,

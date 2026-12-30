@@ -1,0 +1,12 @@
+{
+    "task": [
+        {
+            "name": "AchievementRewards",
+            "label": "$task.AchievementRewards.label",
+            "description": "$task.AchievementRewards.description",
+            "entry": "AchievementRewardsEntry",
+            "group": ["daily_rewards"],
+            "controller": ["Win32-Front"]
+        }
+    ]
+}

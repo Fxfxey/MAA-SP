@@ -40,7 +40,7 @@ UI_COORDS_1080P: dict[str, tuple[int, int]] = {
     "claim_daily": (1205, 990),
     "reset_ok": (1135, 640),
     "endrun_ok": (1131, 640),
-    "pause_quit": (191, 985),
+    "pause_quit": (190, 985),  # Exit button in the 1920x1080 cap_069 pause frame.
     "next": (1610, 988),
     "idle": (1344, 842),
 }
@@ -226,7 +226,8 @@ def is_menu_stage_cost_red(frame: np.ndarray) -> bool:
 def is_claim_receipt(frame: np.ndarray) -> bool:
     """Exit and retry controls alone also occur on a failed round."""
     return (
-        match_template(frame, "exit") > 0.8
+        match_template(frame, "done") > 0.8
+        and match_template(frame, "exit") > 0.8
         and match_template(frame, "again") > 0.78
         and match_template(frame, "failed") <= 0.84
         and match_template(frame, "claim") <= 0.75

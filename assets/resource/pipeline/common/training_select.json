@@ -1,0 +1,8 @@
+{
+    "TrainingSelectEntry": {"next": ["TrainingSelectInPage", "TrainingSelectOpen", "[JumpBack]__SceneWorldCandidate"]},
+    "TrainingSelectOpen": {"recognition": {"type": "And", "param": {"all_of": ["__CityRoamingMenuLabel", "SceneInMenu"], "box_index": 0}}, "action": {"type": "Click", "param": {"target": true}}, "next": ["TrainingSelectInPage"]},
+    "TrainingSelectInPage": {"recognition": {"type": "And", "param": {"all_of": ["__CityRoamingTrainingTitle", "__TrainingPoints"], "box_index": 0}}, "next": ["TrainingSelectCategory"]},
+    "TrainingSelectCategory": {"recognition": {"type": "OCR", "param": {"expected": ["^日常筹备$", "^潜质探索$", "^行装整顿$", "^手法积累$", "^重案回顾$"], "roi": [175, 255, 180, 70]}}, "action": {"type": "Click", "param": {"target": true}}, "next": ["TrainingSelectStage"]},
+    "TrainingSelectStage": {"recognition": {"type": "OCR", "param": {"expected": ["燃烧实验", "凝结实验", "电激实验", "辐射实验", "纯化实验", "腐化实验", "狼王的狩猎", "督察的管制", "乱党的骚动", "滚石的炮火", "异国的挑战", "骑士的决斗", "飞驰的灯影", "逃犯的计谋", "英雄的道路", "护卫的刚韧", "凶手的执意", "亡者的谕示", "救星的援手", "证人的裁决", "永恒与瞬息", "告别与焚毁"], "roi": [370, 195, 900, 510]}}, "action": {"type": "Click", "param": {"target": true}}, "next": ["TrainingSelectDifficulty"]},
+    "TrainingSelectDifficulty": {"recognition": {"type": "OCR", "param": {"expected": ["30", "60"], "roi": [430, 195, 520, 35]}}, "action": {"type": "DoNothing", "param": {}}}
+}

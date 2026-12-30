@@ -4,8 +4,7 @@
             "RewardClaimMail",
             "RewardClaimAchievements",
             "RewardInspectMailDisabled",
-            "RewardClaimAchievementsDone",
-            "RewardClaimAchievementsPage"
+            "RewardClaimAchievementsDone"
         ]
     },
     "RewardClaimMail": {
@@ -13,6 +12,16 @@
             "type": "And",
             "param": {"all_of": ["RewardInspectMailClaimable"], "box_index": 0}
         },
+        "action": {"type": "Click", "param": {"target": true}},
+        "next": ["RewardClaimMailDisabled", "RewardClaimMailPopup"]
+    },
+    "__RewardObtainedTitle": {
+        "recognition": "OCR",
+        "expected": ["^已获得$"],
+        "roi": [565, 112, 150, 80]
+    },
+    "RewardClaimMailPopup": {
+        "recognition": {"type": "And", "param": {"all_of": ["SceneCloseRewardPopup", "__RewardObtainedTitle"], "box_index": 0}},
         "action": {"type": "Click", "param": {"target": true}},
         "next": ["RewardClaimMailDisabled"]
     },
@@ -29,21 +38,18 @@
             "param": {"all_of": ["RewardInspectAchievementsClaimable"], "box_index": 0}
         },
         "action": {"type": "Click", "param": {"target": true}},
+        "next": ["RewardClaimAchievementsDone", "RewardClaimAchievementsPopup"]
+    },
+    "RewardClaimAchievementsPopup": {
+        "recognition": {"type": "And", "param": {"all_of": ["SceneCloseRewardPopup", "__RewardObtainedTitle"], "box_index": 0}},
+        "action": {"type": "Click", "param": {"target": true}},
         "next": ["RewardClaimAchievementsDone"]
     },
     "RewardClaimAchievementsDone": {
         "recognition": {
             "type": "And",
-            "param": {"all_of": ["RewardInspectAchievements", "__RewardInspectAchievementClaimLabel"]}
+            "param": {"all_of": ["RewardInspectAchievements", "__AchievementEmptyArea"]}
         },
-        "inverse": true,
-        "focus": {"Node.Recognition.Succeeded": "成就全部领取按钮已消失，领取状态已复核。"}
-    },
-    "RewardClaimAchievementsPage": {
-        "recognition": {
-            "type": "And",
-            "param": {"all_of": ["__RewardInspectAchievementTitle", "__RewardInspectAchievementTotal"]}
-        },
-        "focus": {"Node.Recognition.Succeeded": "已识别成就总览。尚未核对是否存在可领取项。"}
+        "focus": {"Node.Recognition.Succeeded": "已确认成就总览的全部领取按钮区为空。"}
     }
 }

@@ -1,0 +1,66 @@
+{
+    "task": [
+        {
+            "name": "TrainingStatus",
+            "label": "$task.TrainingStatus.label",
+            "description": "$task.TrainingStatus.description",
+            "entry": "TrainingEntry",
+            "group": ["daily_rewards"],
+            "controller": ["Win32-Front"],
+            "option": ["TrainingReserve"]
+        }
+    ],
+    "option": {
+        "TrainingReserve": {
+            "type": "select",
+            "label": "$option.TrainingReserve.label",
+            "default_case": "Keep0",
+            "cases": [
+                {
+                    "name": "Keep0",
+                    "label": "$option.TrainingReserve.Keep0",
+                    "pipeline_override": {
+                        "TrainingRead": {
+                            "attach": {
+                                "Reserve": 0
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Keep30",
+                    "label": "$option.TrainingReserve.Keep30",
+                    "pipeline_override": {
+                        "TrainingRead": {
+                            "attach": {
+                                "Reserve": 30
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Keep60",
+                    "label": "$option.TrainingReserve.Keep60",
+                    "pipeline_override": {
+                        "TrainingRead": {
+                            "attach": {
+                                "Reserve": 60
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Keep120",
+                    "label": "$option.TrainingReserve.Keep120",
+                    "pipeline_override": {
+                        "TrainingRead": {
+                            "attach": {
+                                "Reserve": 120
+                            }
+                        }
+                    }
+                }
+            ]
+        }
+    }
+}

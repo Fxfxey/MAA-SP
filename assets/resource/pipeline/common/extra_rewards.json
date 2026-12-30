@@ -1,0 +1,312 @@
+{
+    "MailRewardsEntry": {
+        "next": [
+            "MailRewardsPage",
+            "MailRewardsOpen",
+            "[JumpBack]__SceneWorldCandidate"
+        ]
+    },
+    "__MailEnvelopeTop": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "method": 40,
+                "roi": [932, 207, 21, 3],
+                "count": 16,
+                "lower": [
+                    [14, 50, 150]
+                ],
+                "upper": [
+                    [35, 255, 255]
+                ]
+            }
+        }
+    },
+    "__MailEnvelopeBottom": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "method": 40,
+                "roi": [930, 225, 28, 3],
+                "count": 20,
+                "lower": [
+                    [14, 50, 150]
+                ],
+                "upper": [
+                    [35, 255, 255]
+                ]
+            }
+        }
+    },
+    "__MailEnvelopeFold": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "method": 40,
+                "roi": [938, 212, 12, 9],
+                "count": 17,
+                "lower": [
+                    [14, 50, 150]
+                ],
+                "upper": [
+                    [35, 255, 255]
+                ]
+            }
+        }
+    },
+    "MailRewardsOpen": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["SceneInMenu", "__MailEnvelopeTop", "__MailEnvelopeFold", "__MailEnvelopeBottom"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [940, 215, 7, 6]
+            }
+        },
+        "next": ["MailRewardsPage"]
+    },
+    "AchievementRewardsEntry": {
+        "next": [
+            "AchievementRewardsPage",
+            "AchievementRewardsOpen",
+            "AchievementRewardsTurnPage",
+            "[JumpBack]__SceneWorldCandidate"
+        ]
+    },
+    "__AchievementMenuArrow": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "method": 40,
+                "roi": [1114, 338, 12, 12],
+                "count": 16,
+                "lower": [
+                    [14, 50, 150]
+                ],
+                "upper": [
+                    [35, 255, 255]
+                ]
+            }
+        }
+    },
+    "__AchievementMenuLabel": {
+        "recognition": "OCR",
+        "roi": [948, 305, 65, 31],
+        "expected": ["^成就$"]
+    },
+    "AchievementRewardsTurnPage": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["SceneInMenu", "__DetectivePassMenuLabel", "__AchievementMenuArrow"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [1116, 341, 6, 6]
+            }
+        },
+        "next": ["AchievementRewardsOpen"]
+    },
+    "AchievementRewardsOpen": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["__AchievementMenuLabel", "SceneInMenu"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "next": ["AchievementRewardsPage"]
+    },
+    "__AchievementEmptyArea": {
+        "recognition": {
+            "type": "ColorMatch",
+            "param": {
+                "method": 6,
+                "roi": [1098, 642, 140, 32],
+                "lower": [
+                    [0]
+                ],
+                "upper": [
+                    [60]
+                ],
+                "count": 4480
+            }
+        }
+    },
+    "MailRewardsPage": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["RewardInspectMail"],
+                "box_index": 0
+            }
+        },
+        "next": ["MailRewardsReady", "MailRewardsEmpty"]
+    },
+    "MailRewardsReady": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["RewardInspectMailClaimable"],
+                "box_index": 0
+            }
+        },
+        "next": ["MailRewardsClaim"]
+    },
+    "MailRewardsClaim": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["RewardInspectMailClaimable"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "next": ["MailRewardsPopup", "MailRewardsEmpty"]
+    },
+    "MailRewardsPopup": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["SceneCloseRewardPopup", "__RewardObtainedTitle"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "next": ["MailRewardsEmpty"]
+    },
+    "MailRewardsEmpty": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["RewardInspectMailDisabled"],
+                "box_index": 0
+            }
+        },
+        "next": ["MailRewardsHome"]
+    },
+    "MailRewardsHome": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["CommonClickHomeButton", "RewardInspectMailDisabled"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "next": ["SceneRewardWorldReady", "SceneInMenu"],
+        "focus": {
+            "Node.Recognition.Succeeded": "邮件页已复核，返回游戏。"
+        }
+    },
+    "AchievementRewardsPage": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["RewardInspectAchievements"],
+                "box_index": 0
+            }
+        },
+        "next": ["AchievementRewardsReady", "AchievementRewardsEmpty"]
+    },
+    "AchievementRewardsReady": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["RewardInspectAchievementsClaimable"],
+                "box_index": 0
+            }
+        },
+        "next": ["AchievementRewardsClaim"]
+    },
+    "AchievementRewardsClaim": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["RewardInspectAchievementsClaimable"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "next": ["AchievementRewardsPopup", "AchievementRewardsEmpty"]
+    },
+    "AchievementRewardsPopup": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["SceneCloseRewardPopup", "__RewardObtainedTitle"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "next": ["AchievementRewardsEmpty"]
+    },
+    "AchievementRewardsEmpty": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["RewardClaimAchievementsDone"],
+                "box_index": 0
+            }
+        },
+        "next": ["AchievementRewardsHome"]
+    },
+    "AchievementRewardsHome": {
+        "recognition": {
+            "type": "And",
+            "param": {
+                "all_of": ["CommonClickHomeButton", "RewardClaimAchievementsDone"],
+                "box_index": 0
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": true
+            }
+        },
+        "next": ["SceneRewardWorldReady", "SceneInMenu"],
+        "focus": {
+            "Node.Recognition.Succeeded": "成就页已复核，返回游戏。"
+        }
+    }
+}
