@@ -5,8 +5,150 @@
             "label": "$task.TrainingCombat.label",
             "description": "$task.TrainingCombat.description",
             "entry": "TrainingCombatEntry",
-            "group": ["daily_rewards"],
-            "controller": ["Win32-Front"]
+            "group": [
+                "daily_rewards"
+            ],
+            "controller": [
+                "Win32-Front"
+            ],
+            "option": [
+                "CombatStart",
+                "CombatMode",
+                "CombatLock"
+            ]
         }
-    ]
+    ],
+    "option": {
+        "CombatStart": {
+            "type": "select",
+            "label": "$option.CombatStart",
+            "default_case": "Live",
+            "cases": [
+                {
+                    "name": "Live",
+                    "label": "$option.CombatStart.Live",
+                    "pipeline_override": {
+                        "TrainingCombatEntry": {
+                            "attach": {
+                                "CombatStart": "Live"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "ExerciseIV",
+                    "label": "$option.CombatStart.ExerciseIV",
+                    "pipeline_override": {
+                        "TrainingCombatEntry": {
+                            "attach": {
+                                "CombatStart": "ExerciseIV"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "CombatMode": {
+            "type": "select",
+            "label": "$option.CombatMode",
+            "default_case": "Current",
+            "cases": [
+                {
+                    "name": "Current",
+                    "label": "$option.CombatMode.Current",
+                    "pipeline_override": {
+                        "__TrainingCombatObjective": {
+                            "attach": {
+                                "CombatMode": "Current"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Main1",
+                    "label": "$option.CombatMode.Main1",
+                    "pipeline_override": {
+                        "__TrainingCombatObjective": {
+                            "attach": {
+                                "CombatMode": "Main1"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Main2",
+                    "label": "$option.CombatMode.Main2",
+                    "pipeline_override": {
+                        "__TrainingCombatObjective": {
+                            "attach": {
+                                "CombatMode": "Main2"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Main3",
+                    "label": "$option.CombatMode.Main3",
+                    "pipeline_override": {
+                        "__TrainingCombatObjective": {
+                            "attach": {
+                                "CombatMode": "Main3"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Main4",
+                    "label": "$option.CombatMode.Main4",
+                    "pipeline_override": {
+                        "__TrainingCombatObjective": {
+                            "attach": {
+                                "CombatMode": "Main4"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Rotation",
+                    "label": "$option.CombatMode.Rotation",
+                    "pipeline_override": {
+                        "__TrainingCombatObjective": {
+                            "attach": {
+                                "CombatMode": "Rotation"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "CombatLock": {
+            "type": "select",
+            "label": "$option.CombatLock",
+            "default_case": "Off",
+            "cases": [
+                {
+                    "name": "Off",
+                    "label": "$option.CombatLock.Off",
+                    "pipeline_override": {
+                        "__TrainingCombatTimer": {
+                            "attach": {
+                                "CombatLock": "Off"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "On",
+                    "label": "$option.CombatLock.On",
+                    "pipeline_override": {
+                        "__TrainingCombatTimer": {
+                            "attach": {
+                                "CombatLock": "On"
+                            }
+                        }
+                    }
+                }
+            ]
+        }
+    }
 }

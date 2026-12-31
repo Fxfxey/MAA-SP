@@ -1,4 +1,4 @@
-"""Check the two read-only reports through the actual Agent connection."""
+"""Exercise reports and training via an Agent connection and in-memory controller."""
 
 import os
 import shutil
@@ -45,6 +45,8 @@ def replay():
             if noti_type == NotificationType.Succeeded and detail.name.endswith("Report"):
                 messages.append(detail.focus["Node.Recognition.Succeeded"])
 
+    video = None
+
     class Replay(CustomController):
         def request_uuid(self):
             return "daily-status"
@@ -53,11 +55,13 @@ def replay():
             return True
 
         def screencap(self):
+            if video is not None:
+                return next(video, frames[-1])
             return frames[min(len(events), len(frames) - 1)]
 
         def click(self, x, y):
             events.append((x, y))
-            return len(events) < len(frames)
+            return video is not None or len(events) < len(frames)
 
         def touch_down(self, contact, x, y, pressure):
             return self.click(x, y)
@@ -67,7 +71,7 @@ def replay():
 
         def key_down(self, key):
             events.append(key)
-            return key == 27 and len(events) < len(frames)
+            return video is not None or (key == 27 and len(events) < len(frames))
 
         def reject(self, *_):
             events.append("unexpected")
@@ -125,6 +129,90 @@ def replay():
                     else:
                         x, y, w, h = target
                         assert x <= event[0] < x + w and y <= event[1] < y + h, events
+            recording = CAPTURES / "training_combat_2026-12-30.mp4"
+            if recording.exists() and (CAPTURES / "cap_094.png").exists():
+                import json
+
+                options = json.loads((ROOT / "assets/tasks/TrainingCombat.json").read_text("utf8"))[
+                    "option"
+                ]
+
+                def selected(name, value):
+                    return next(
+                        case["pipeline_override"]
+                        for case in options[name]["cases"]
+                        if case["name"] == value
+                    )
+
+                def resize(image):
+                    return cv2.resize(image, (1280, 720), interpolation=cv2.INTER_AREA)
+
+                def still(name):
+                    return resize(cv2.imread(str(CAPTURES / name)))
+
+                entry = selected("CombatStart", "ExerciseIV")
+                for name, overrides in [("cap_094.png", entry), ("training_combat_claim.png", {})]:
+                    events.clear()
+                    frames[:] = [still(name)]
+                    video = iter(frames)
+                    assert not tasker.post_task("TrainingCombatEntry", overrides).wait().succeeded
+                    assert not events
+
+                locked = still("cap_092.png")
+                locked[246:270, 209:230] = locked[300:324, 209:230]
+                frames[:] = [locked]
+                video = iter(frames)
+                assert not tasker.post_task("TrainingCombatEntry", entry).wait().succeeded
+                assert not events
+
+                clip = cv2.VideoCapture(str(recording))
+                samples = {}
+                for n in [
+                    *[i / 30 for i in range(174, 185)],
+                    8,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15,
+                    16,
+                    16.5,
+                    17,
+                ]:
+                    clip.set(cv2.CAP_PROP_POS_MSEC, n * 1000)
+                    ok, image = clip.read()
+                    assert ok
+                    samples[n] = resize(image)
+                clip.release()
+                for sequence in [
+                    [samples[6]] * 4 + [still("training_combat_overworld.png")],
+                    [samples[16], samples[17]],
+                ]:
+                    frames[:] = sequence
+                    video = iter(frames)
+                    assert not tasker.post_task("TrainingCombatEntry").wait().succeeded
+                    assert not events
+
+                for mode in ["Current", "Main2", "Rotation"]:
+                    events.clear()
+                    frames[:] = [still("cap_092.png")] * 4 + list(samples.values())
+                    video = iter(frames)
+                    overrides = {**entry, **selected("CombatMode", mode)}
+                    job = tasker.post_task("TrainingCombatEntry", overrides).wait()
+                    assert job.succeeded, (mode, events)
+                    assert events[0] == (1112, 658)
+                    if mode == "Current":
+                        assert events[1] == ord("Q"), events
+                        assert events.count(ord("Q")) == 1
+                    else:
+                        assert events[1:3] == [ord("2" if mode == "Main2" else "1"), ord("E")], (
+                            events
+                        )
+                    assert (640, 360) in events
+                    assert all(
+                        point in ((640, 360), ord("Q"), ord("E"), ord("2")) for point in events[3:]
+                    ), events
         finally:
             if client.connected:
                 client.disconnect()

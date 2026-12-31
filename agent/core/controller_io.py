@@ -157,6 +157,11 @@ class MaaControllerAdapter:
         )
         self._send("点击", self._controller.post_click, pt.x, pt.y)
 
+    def middle_click_center(self) -> None:
+        """Win32 contact 2 is the middle mouse button."""
+        width, height = self._ctrl_size
+        self._send("中键锁敌", self._controller.post_click, width // 2, height // 2, 2)
+
     def move_1080p(self, x: int, y: int) -> None:
         """Perform a harmless pointer move when supported by the controller, else no-op."""
         post_move = getattr(self._controller, "post_move", None)

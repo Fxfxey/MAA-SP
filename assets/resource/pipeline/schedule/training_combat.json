@@ -2,6 +2,21 @@
     "TrainingCombatEntry": {
         "action": {"type": "Custom", "param": {"custom_action": "RunTrainingCombat"}}
     },
+    "__TrainingExerciseTitle": {
+        "recognition": "OCR", "roi": [50, 15, 125, 55], "expected": ["^实战锻炼$"]
+    },
+    "__TrainingExerciseTier": {
+        "recognition": "OCR", "roi": [952, 60, 170, 40], "expected": ["^实战锻炼[·•.・]?四阶$"]
+    },
+    "__TrainingExerciseCost": {
+        "recognition": "OCR", "roi": [1133, 601, 35, 39], "expected": ["^30$"]
+    },
+    "__TrainingExerciseEnter": {
+        "recognition": "OCR", "roi": [1060, 636, 160, 46], "expected": ["^进入历练$"]
+    },
+    "__TrainingExerciseBalance": {
+        "recognition": "OCR", "roi": [1093, 20, 60, 37], "expected": ["^[0-9]{1,3}[/／]240$"]
+    },
     "__TrainingCombatTimer": {
         "recognition": {"type": "TemplateMatch", "param": {
             "template": ["training/timer.png"], "roi": [590, 100, 35, 35], "threshold": 0.78
