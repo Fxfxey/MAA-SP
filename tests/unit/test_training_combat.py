@@ -1,6 +1,12 @@
 import pytest
 
-from agent.core.training_combat import BattleAction, BattleObservation, BattlePhase, TrainingCombat
+from agent.core.training_combat import (
+    BattleAction,
+    BattleObservation,
+    BattlePhase,
+    TrainingCombat,
+    parse_combat_progress,
+)
 
 ACTIVE = BattleObservation(BattlePhase.ACTIVE)
 UNKNOWN = BattleObservation(BattlePhase.UNKNOWN)
@@ -97,3 +103,30 @@ def test_terminal_frame_stops_even_with_prompt_and_cannot_send_more_actions(phas
     assert combat.observe(ACTIVE) is BattleAction.STOP
     assert combat.observe(ACTIVE) is BattleAction.STOP
     assert combat.outcome is phase
+
+
+@pytest.mark.parametrize("mode", ["Main1", "Main2", "Main3", "Main4", "Rotation"])
+def test_upstream_sequences_and_lock(mode):
+    combat = TrainingCombat(mode, lock=True)
+    assert combat.observe(ACTIVE) is BattleAction.WAIT
+    for turn in range(5):
+        if turn == 0 or mode == "Rotation":
+            assert combat.observe(ACTIVE) is BattleAction.SWITCH
+            assert combat.slot == (turn % 4 + 1 if mode == "Rotation" else int(mode[-1]))
+        if turn == 0:
+            assert combat.observe(ACTIVE) is BattleAction.LOCK
+        assert combat.observe(ACTIVE) is BattleAction.SKILL
+        combat.interrupt()
+        assert combat.observe(ACTIVE) is BattleAction.WAIT
+        for _ in range(7 if mode == "Rotation" else 8):
+            assert combat.observe(ACTIVE) is BattleAction.ATTACK
+        if mode == "Rotation" or turn == 2:
+            assert combat.observe(ACTIVE) is BattleAction.ULTIMATE
+
+
+def test_configuration_and_objective_fail_closed():
+    with pytest.raises(ValueError):
+        TrainingCombat("Main5")
+    assert parse_combat_progress("击败所有敌人： 3／10") == (3, 10)
+    for text in ["1/1", "击败所有敌人：11/10", "击败所有敌人：0/0", "击败所有敌人：1/1 3/4"]:
+        assert parse_combat_progress(text) is None
