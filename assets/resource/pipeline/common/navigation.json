@@ -164,8 +164,59 @@
             "[JumpBack]SceneWaitLoadingExit",
             "__SceneEnterMenuClickHome",
             "__SceneWorldCandidate",
-            "__SceneRetryMenu"
+            "__SceneRetryMenu",
+            "[JumpBack]__SceneFallbackClickClose"
         ]
+    },
+    "__SceneFallbackClickHome": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "common/home_btn.png"
+                ],
+                "roi": [
+                    1145,
+                    10,
+                    70,
+                    65
+                ],
+                "threshold": 0.85
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 350
+        },
+        "max_hit": 3
+    },
+    "__SceneFallbackClickClose": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "common/close_btn.png"
+                ],
+                "roi": [
+                    1195,
+                    10,
+                    75,
+                    65
+                ],
+                "threshold": 0.85
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {}
+        },
+        "post_wait_freezes": {
+            "time": 350
+        },
+        "max_hit": 4
     },
     "__SceneEnterMenuClickHome": {
         "recognition": {

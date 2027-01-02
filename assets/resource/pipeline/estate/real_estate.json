@@ -5,9 +5,13 @@
             "__RealEstateLeaveOverview",
             "RealEstateInPage",
             "RealEstateOpenFromMenu",
+            "[JumpBack]LoginClickStart",
             "[JumpBack]SceneDismissRewardOnce",
             "[JumpBack]SceneCollectMonthlyOnce",
-            "[JumpBack]__SceneWorldCandidate"
+            "[JumpBack]SceneWaitLoadingExit",
+            "[JumpBack]__SceneWorldCandidate",
+            "[JumpBack]__SceneFallbackClickHome",
+            "[JumpBack]__SceneFallbackClickClose"
         ]
     },
     "__RealEstateMenuLabel": {

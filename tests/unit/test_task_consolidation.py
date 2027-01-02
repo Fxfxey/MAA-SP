@@ -31,6 +31,8 @@ def test_enter_world_is_merged_into_launch_and_hidden_from_ui() -> None:
 
     # Every top-level entry that starts from overworld/menu can also advance past title screen
     for rel_path, entry_node in (
+        ("assets/resource/pipeline/common/navigation.json", "SceneEnterMenu"),
+        ("assets/resource/pipeline/estate/real_estate.json", "RealEstateEntry"),
         ("assets/resource/pipeline/roaming/city_roaming.json", "CityRoamingEntry"),
         ("assets/resource/pipeline/pass/detective_pass.json", "DetectivePassEntry"),
         ("assets/resource/pipeline/common/daily_status.json", "TrainingEntry"),
@@ -41,6 +43,7 @@ def test_enter_world_is_merged_into_launch_and_hidden_from_ui() -> None:
     ):
         pipeline_doc = _load(rel_path)
         assert "[JumpBack]LoginClickStart" in pipeline_doc[entry_node]["next"], entry_node
+        assert "[JumpBack]__SceneFallbackClickClose" in pipeline_doc[entry_node]["next"], entry_node
 
 
 def test_training_tasks_consolidated_and_categories_properly_linked() -> None:

@@ -12,7 +12,9 @@
             "[JumpBack]LoginClickStart",
             "[JumpBack]SceneCollectMonthlyOnce",
             "[JumpBack]SceneWaitLoadingExit",
-            "[JumpBack]__SceneWorldCandidate"
+            "[JumpBack]__SceneWorldCandidate",
+            "[JumpBack]__SceneFallbackClickHome",
+            "[JumpBack]__SceneFallbackClickClose"
         ]
     },
     "TrainingSelectOpen": {
