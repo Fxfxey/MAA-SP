@@ -25,6 +25,12 @@ from agent.lifecycle.training_combat import fight, option
 LOG = create_logger("maa_sp.training_run")
 TIERS = "一二三四五六"
 MAX_AUTO_ROUNDS = 8
+RECHECK_TIMEOUT_SEC = 2.0
+GLOW_SCAN_FAST_STEPS = 9
+GLOW_SCAN_FAST_TURN = 220
+GLOW_SCAN_SLOW_STEPS = 12
+GLOW_SCAN_SLOW_TURN = 160
+GLOW_FORM_PAUSE_SEC = 0.65
 
 
 class TrainingStopped(RuntimeError):
@@ -107,18 +113,44 @@ class Exercise:
             self.io.sleep(0.08)
         raise TrainingStopped(label + "未连续确认")
 
-    def verify_fresh(self, regions):
-        """Reject stale decisions if the relevant controls changed during OCR."""
+    def verify_fresh(
+        self,
+        regions,
+        *,
+        recheck=None,
+        recheck_timeout: float = RECHECK_TIMEOUT_SEC,
+    ):
+        """Reject stale decisions; tolerate transient animation frames via bounded recheck."""
         previous = cv2.resize(self.frame, (1280, 720), interpolation=cv2.INTER_AREA)
         started = self.captured_at
         latest = self.capture()
         if time.monotonic() - started > 1.5:
             raise TrainingStopped("操作依据已过期")
+        if self._regions_stable(previous, latest, regions) and (recheck is None or recheck(latest)):
+            return latest
+        # Single transient/fade-in frame mismatch: wait for two consecutive stable frames
+        # that still satisfy recheck instead of aborting immediately.
+        if recheck_timeout <= 0:
+            raise TrainingStopped("操作前页面已变化")
+        deadline = time.monotonic() + recheck_timeout
+        prev = latest
+        while time.monotonic() < deadline:
+            self.io.sleep(0.10)
+            curr = self.capture()
+            if self._regions_stable(prev, curr, regions) and (
+                recheck is None or (recheck(prev) and recheck(curr))
+            ):
+                return curr
+            prev = curr
+        raise TrainingStopped("操作前页面已变化")
+
+    @staticmethod
+    def _regions_stable(first, second, regions) -> bool:
         for x, y, right, bottom in regions:
-            difference = cv2.absdiff(previous[y:bottom, x:right], latest[y:bottom, x:right])
+            difference = cv2.absdiff(first[y:bottom, x:right], second[y:bottom, x:right])
             if difference.mean() > 4:
-                raise TrainingStopped("操作前页面已变化")
-        return latest
+                return False
+        return True
 
     def _is_in_target_stage_page(self, image) -> bool:
         if self.target.name == "实战锻炼":
@@ -149,10 +181,13 @@ class Exercise:
         if self.wait("日常筹备", daily) == "inactive":
             self.io.click_1080p(350, 425)
             self.wait("实战锻炼卡片", lambda im: daily(im) == "selected")
-        self.verify_fresh([(365, 200, 605, 325)])
+        self.verify_fresh([(365, 200, 605, 325)], recheck=lambda im: daily(im) == "selected")
         self.io.click_1080p(871, 460)
         self.wait("同名地图与费用", lambda im: self.matches(im, "Map", "Fee", "Travel"))
-        self.verify_fresh([(920, 15, 1070, 65), (995, 600, 1195, 685)])
+        self.verify_fresh(
+            [(920, 15, 1070, 65), (995, 600, 1195, 685)],
+            recheck=lambda im: self.matches(im, "Map", "Fee", "Travel"),
+        )
         self.io.click_1080p(1626, 988)
         self.approach(False)
         self.io.click_key(ord("F"))
@@ -273,18 +308,42 @@ class Exercise:
         else:
             self._navigate_any_target()
 
+    def _scan_reward_glow(
+        self, *, steps: int, turn_units: int, pause: float, deadline: float
+    ) -> bool:
+        """Sweep camera 360° looking for the reward glow or interact prompt."""
+        for _ in range(steps):
+            if time.monotonic() >= deadline:
+                return False
+            self.io.turn_camera(turn_units)
+            if pause > 0:
+                self.io.sleep(min(pause, max(0.0, deadline - time.monotonic())))
+            for _ in range(2):
+                if time.monotonic() >= deadline:
+                    return False
+                image = self.capture()
+                if self.read(image, "__SceneWorldHud") and (
+                    find_reward_glow(image) is not None or self.read(image, "Reward")
+                ):
+                    return True
+                self.io.sleep(0.08)
+        return False
+
     def approach(self, reward: bool):
         prompt = "Reward" if reward else "Open"
         gate_regex = re.escape(self.target.name)
         cat_regex = re.escape(self.target.category)
-        deadline = time.monotonic() + 35
+        deadline = time.monotonic() + (50 if reward else 35)
         previous = None
         last_scene = None
         moves = 0
+        miss_streak = 0
+        scan_stage = 0
         while time.monotonic() < deadline:
             image = self.capture()
             state = None
-            if self.read(image, "__SceneWorldHud"):
+            in_world = bool(self.read(image, "__SceneWorldHud"))
+            if in_world:
                 glow = find_reward_glow(image) if reward else None
                 if reward:
                     target_visible = bool(glow)
@@ -303,9 +362,42 @@ class Exercise:
                         state = (
                             "forward" if abs(offset) < 90 else ("left" if offset < 0 else "right")
                         )
+                    elif self.read(image, prompt):
+                        state = "interact"
                 elif target_visible:
                     state = "forward"
-            if state and state == previous:
+            if state is None:
+                miss_streak += 1
+                # Single transient miss: re-observe once before dropping state or scanning.
+                if miss_streak == 1 and previous is not None:
+                    self.io.sleep(0.08)
+                    continue
+                previous = None
+                if reward and in_world and miss_streak >= 2 and scan_stage < 2:
+                    if scan_stage == 0:
+                        LOG.info("未见奖励光团，开始原地快速环扫")
+                        found = self._scan_reward_glow(
+                            steps=GLOW_SCAN_FAST_STEPS,
+                            turn_units=GLOW_SCAN_FAST_TURN,
+                            pause=0.0,
+                            deadline=deadline,
+                        )
+                    else:
+                        LOG.info("首圈未见奖励光团，放慢转速等待光团成形后补扫")
+                        found = self._scan_reward_glow(
+                            steps=GLOW_SCAN_SLOW_STEPS,
+                            turn_units=GLOW_SCAN_SLOW_TURN,
+                            pause=GLOW_FORM_PAUSE_SEC,
+                            deadline=deadline,
+                        )
+                    scan_stage += 1
+                    miss_streak = 0
+                    if found:
+                        continue
+                self.io.sleep(0.10)
+                continue
+            miss_streak = 0
+            if state == previous:
                 if time.monotonic() - self.captured_at > 1.5:
                     raise TrainingStopped("交互画面已过期")
                 if state == "interact":
@@ -425,10 +517,10 @@ class Exercise:
             raise TrainingStopped("结算倍率异常或无法核验，停止续战")
         return self.matches(image, "Success", "Got", "Exit", "Again", "AgainCost")
 
-    def claim(self, balance: int):
-        self.approach(True)
-        self.io.click_key(ord("F"))
-        if self.wait("领奖弹窗与余额", self.popup) != balance:
+    def _confirm_popup_and_claim(self, expected_balance: int | None) -> int:
+        """Wait for the reward popup to fade in and stabilize, verify balance/rate, then claim."""
+        popup_balance = self.wait("领奖弹窗与余额", self.popup)
+        if expected_balance is not None and popup_balance != expected_balance:
             raise TrainingStopped("领奖精力与预计余额不符")
         latest = self.verify_fresh(
             [
@@ -437,7 +529,9 @@ class Exercise:
                 (1150, 18, 1230, 60),
                 (688, 484, 813, 532),
                 (355, 230, 935, 275),
-            ]
+            ],
+            recheck=lambda im: self.popup(im) == popup_balance,
+            recheck_timeout=2.5,
         )
         if self.target.cost == 30 and not single_selected(latest):
             raise TrainingStopped("单倍选中状态已变化")
@@ -445,6 +539,51 @@ class Exercise:
         self.io.click_1080p(1131, 763)
         self.wait("历练结算页", self.result, 15)
         self.guard.clear()
+        return popup_balance
+
+    def claim(self, balance: int):
+        self.approach(True)
+        self.io.click_key(ord("F"))
+        self._confirm_popup_and_claim(balance)
+
+    def _detect_leftover_reward(self) -> bool:
+        """Confirm on two consecutive frames that we are already standing at a reward prompt."""
+        first = self.capture()
+        if not (self.read(first, "__SceneWorldHud") and self.read(first, "Reward")):
+            return False
+        self.io.sleep(0.08)
+        second = self.capture()
+        return bool(self.read(second, "__SceneWorldHud") and self.read(second, "Reward"))
+
+    def _claim_leftover_reward(self, *, reserve: int, limit: int) -> int | None:
+        """Directly claim an unclaimed training reward after restart without re-fighting."""
+        LOG.info("检测到上次未领的历练奖励提示，尝试直接补领")
+        self.io.click_key(ord("F"))
+        popup_balance = self.wait("补领弹窗与余额", self.popup)
+        if not 0 <= popup_balance <= 240:
+            raise TrainingStopped("补领弹窗精力读数异常")
+        allowed = max_rounds(
+            target=self.target,
+            stamina=popup_balance,
+            reserve=reserve,
+            budget=limit * self.target.cost,
+            round_limit=1,
+        )
+        if not allowed:
+            LOG.info(
+                "当前精力 %d/240（预留 %d 点），不足以补领「%s」（消耗 %d 点），关闭弹窗并结束。",
+                popup_balance,
+                reserve,
+                self.target.name,
+                self.target.cost,
+            )
+            self.io.click_key(27)
+            self.io.sleep(0.25)
+            return None
+        self._confirm_popup_and_claim(popup_balance)
+        remaining = popup_balance - self.target.cost
+        LOG.info("已补领上次未领历练奖励，预计剩余 %d 精力", remaining)
+        return remaining
 
     def run(self):
         tier_map = {"Highest": 0, **{f"Tier{i}": i for i in range(1, 7)}}
@@ -468,6 +607,11 @@ class Exercise:
             raise TrainingStopped(
                 "上次领奖结果未明，请人工核账后清除 config/training-claim.pending"
             )
+        if limit > 0 and self._detect_leftover_reward():
+            # Only claim the single leftover reward without clicking "再来一次",
+            # preventing accidental farming if the previous dungeon differs from self.target.
+            self._claim_leftover_reward(reserve=reserve, limit=limit)
+            return
         combat = TrainingCombat(self.mode, self.lock)
         self.navigate()
         balance = self.select(tier)
@@ -506,7 +650,10 @@ class Exercise:
             else:
                 combat = TrainingCombat(self.mode, self.lock)
                 self.wait("续战结算页", self.result)
-                self.verify_fresh([(555, 133, 725, 180), (753, 605, 881, 686)])
+                self.verify_fresh(
+                    [(555, 133, 725, 180), (753, 605, 881, 686)],
+                    recheck=self.result,
+                )
                 self.io.click_1080p(1214, 989)
             if not fight(self.context, self.io, combat, LOG):
                 self.capture()
