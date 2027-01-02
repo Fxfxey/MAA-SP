@@ -149,6 +149,9 @@ def should_reroll(
     """Return True if rerolling the shop is worthwhile within safe budget limits."""
     if reroll_count >= REROLL_MAX_TURNS:
         return False
+    # Never burn clues rerolling when knower slots are full and auto-sell is disabled.
+    if count_known and state.max_slots > 0 and len(state.knowers) >= state.max_slots:
+        return False
     if money >= REROLL_MIN_MONEY:
         return True
     if not state.offline_eval or reroll_count > 0 or not count_known or money < 15:

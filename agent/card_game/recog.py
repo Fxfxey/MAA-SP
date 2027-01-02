@@ -230,13 +230,54 @@ def crop_rank_region(frame_bgr: np.ndarray, left: int, top: int) -> np.ndarray:
     return frame_bgr[y1:y2, x1:x2]
 
 
-def extract_rank_glyph(frame_bgr: np.ndarray, left: int, top: int) -> np.ndarray:
-    """Return a binary `(40, 36)` rank glyph mask (dark ink = 255)."""
+def extract_rank_glyph(
+    frame_bgr: np.ndarray, left: int, top: int, *, selected: bool = False
+) -> np.ndarray:
+    """Return a binary `(40, 36)` rank glyph mask (dark ink = 255).
+
+    For raised/enlarged cards (`selected=True`), strip any dark background border
+    rows that bleed into the top of the crop before thresholding.
+    """
     patch = crop_rank_region(frame_bgr, left, top)
     if patch.shape[:2] != GLYPH_SIZE:
         return np.zeros(patch.shape[:2], dtype=np.uint8)
     gray = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY)
-    return (gray < 110).astype(np.uint8) * 255
+    mask = (gray < 110).astype(np.uint8) * 255
+    if selected:
+        # Strip dark background rows above the bright card face (<= 8px).
+        row_bright = (gray > 180).mean(axis=1)
+        white_rows = np.where(row_bright >= 0.45)[0]
+        if white_rows.size > 0 and 0 < int(white_rows[0]) <= 8:
+            mask[: int(white_rows[0]), :] = 0
+    return mask
+
+
+def is_two_component_ten(glyph_mask: np.ndarray) -> bool:
+    """Return True if a binary rank glyph has two horizontally separated tall ink blobs ('1' + '0').
+
+    Prevents raised/enlarged '10' cards from being misclassified as 'Q'.
+    """
+    if glyph_mask.ndim != 2 or glyph_mask.size == 0:
+        return False
+    num, _, stats, _ = cv2.connectedComponentsWithStats(glyph_mask, connectivity=8)
+    tall_blobs: list[tuple[int, int, int, int]] = []
+    for i in range(1, num):
+        x = int(stats[i, cv2.CC_STAT_LEFT])
+        w = int(stats[i, cv2.CC_STAT_WIDTH])
+        h = int(stats[i, cv2.CC_STAT_HEIGHT])
+        area = int(stats[i, cv2.CC_STAT_AREA])
+        if h >= 10 and area >= 16:
+            tall_blobs.append((x, x + w, w, h))
+    if len(tall_blobs) < 2:
+        return False
+    tall_blobs.sort(key=lambda b: b[0])
+    left_blob, right_blob = tall_blobs[0], tall_blobs[1]
+    # '1' is narrower on the left, '0' is wider on the right, with horizontal separation.
+    return (
+        right_blob[0] >= left_blob[1]
+        and left_blob[2] <= right_blob[2] + 2
+        and abs(left_blob[3] - right_blob[3]) <= 8
+    )
 
 
 def crop_suit_region(frame_bgr: np.ndarray, left: int, top: int) -> np.ndarray:
@@ -333,9 +374,10 @@ def recognize_hand_with_ocr(
     slots = detect_card_slots(frame_bgr, expected_count=expected_count)
     recognized: list[RecognizedCard] = []
     for slot in slots:
-        glyph_rank, glyph_conf = match_rank_glyph(
-            extract_rank_glyph(frame_bgr, slot.left, slot.top)
-        )
+        glyph_mask = extract_rank_glyph(frame_bgr, slot.left, slot.top, selected=slot.selected)
+        glyph_rank, glyph_conf = match_rank_glyph(glyph_mask)
+        if slot.selected and glyph_rank == "Q" and is_two_component_ten(glyph_mask):
+            glyph_rank = "T"
         if glyph_conf >= min_glyph_conf and glyph_rank in RANKS:
             rank_symbol: str | None = glyph_rank
         else:

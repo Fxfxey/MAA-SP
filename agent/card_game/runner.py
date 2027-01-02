@@ -9,6 +9,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from agent.card_game.advise import PAIR_HAND_TYPES, MatchState, choose_turn_action
@@ -22,7 +23,12 @@ from agent.card_game.market import (
 from agent.card_game.recog import recognize_hand_with_ocr
 from agent.card_game.scoring import BASE_HAND_SCORES, select_safe_settlement_action
 from agent.card_game.selection import select_cards
-from agent.card_game.shop_reading import read_clues, read_price
+from agent.card_game.shop_reading import (
+    compute_coin_amount_roi,
+    find_silver_coin_center_x,
+    read_clues,
+    read_price,
+)
 from agent.core.controller_io import FrameController
 from agent.core.logging_utils import create_logger
 
@@ -32,6 +38,7 @@ FULL_SCREEN_ROI: tuple[int, int, int, int] = (0, 0, 1920, 1080)
 MY_SCORE_ROI: tuple[int, int, int, int] = (1576, 137, 1656, 177)
 OPP_SCORE_ROI: tuple[int, int, int, int] = (1803, 137, 1900, 177)
 MONEY_ROI: tuple[int, int, int, int] = (330, 38, 430, 92)
+KNOWER_COUNT_ROI: tuple[int, int, int, int] = (140, 260, 420, 340)
 
 FIXED_BUTTONS_1080P: dict[str, tuple[int, int]] = {
     "挑战": (1680, 950),
@@ -47,6 +54,7 @@ FIXED_BUTTONS_1080P: dict[str, tuple[int, int]] = {
     "暂停继续": (115, 735),
     "出牌": (1227, 692),
     "弃牌": (692, 692),
+    "重置": (960, 692),
     "更换": (748, 967),
     "下一回合": (1203, 967),
     "回合横幅": (960, 955),
@@ -135,6 +143,11 @@ class CardGameRunner:
         self._last_outcome: str | None = None
         self._rewarded_round: int | None = None
         self._shop_rerolls = 0
+        self._shop_refresh_round: int | None = None
+        self._pending_refresh_before_money: int | None = None
+        self._match_settled = False
+        self._skip_clicked_in_reward = False
+        self._selection_reset_attempted = False
         self._character_hops = 0
         self._unrecognized_streak = 0
         self._unrecognized_hand_streak = 0
@@ -166,6 +179,11 @@ class CardGameRunner:
         self._state = MatchState(moon_feather=self._moon_feather, no_face=self._no_face)
         self._rewarded_round = None
         self._shop_rerolls = 0
+        self._shop_refresh_round = None
+        self._pending_refresh_before_money = None
+        self._match_settled = False
+        self._skip_clicked_in_reward = False
+        self._selection_reset_attempted = False
         self._unrecognized_hand_streak = 0
 
     def _click_btn(self, button_name: str) -> None:
@@ -217,13 +235,22 @@ class CardGameRunner:
                 frame, "card_settlement_unsafe", "settlement_unsafe", str(exc)
             )
         self._logger.info("结算页安全门禁放行，点击「%s」", chosen)
-        self._wins += 1
-        self._consecutive_losses = 0
-        self._last_outcome = "win"
+        if not self._match_settled:
+            self._wins += 1
+            self._consecutive_losses = 0
+            self._last_outcome = "win"
+            self._match_settled = True
         self._click_btn(chosen)
         return None
 
     def _handle_reward_or_loss(self, frame: np.ndarray, text: str) -> CardRunResult | None:
+        if "获得道具" in text:
+            coin_x = find_silver_coin_center_x(frame)
+            if coin_x is not None:
+                coin_roi = compute_coin_amount_roi(coin_x)
+                coin_amount = _extract_int(self._ocr_fn(frame, coin_roi))
+                if coin_amount is not None:
+                    self._logger.info("结算页动态定位银币数量：%d（cx=%d）", coin_amount, coin_x)
         if "领取奖励" in text:
             lost = "失败" in text or (
                 "重新挑战" in text and "跳过" not in text and self._last_outcome != "win"
@@ -251,6 +278,7 @@ class CardGameRunner:
                 return self._stop_with_frame(
                     frame, "card_reward_no_skip", "unrecognized_screen", "领奖页未找到跳过按钮"
                 )
+            self._skip_clicked_in_reward = True
             self._click_btn("跳过")
             return None
 
@@ -268,6 +296,11 @@ class CardGameRunner:
 
         self._claim_attempted = False
         target = "重新挑战" if self._last_outcome == "loss" else "退出"
+        if target == "退出" and self._skip_clicked_in_reward:
+            # Avoid double-clicking the shared (706, 989) button on a lingering transition frame.
+            self._skip_clicked_in_reward = False
+            self._sleep(0.25)
+            return None
         if target == "重新挑战":
             self._reset_match_state()
         self._click_btn(target)
@@ -300,8 +333,22 @@ class CardGameRunner:
         self._click_btn("挑战")
         return None
 
+    def _read_knower_count(self, frame: np.ndarray, text: str) -> re.Match[str] | None:
+        """Read 知情者X/Y; if full-screen OCR misses it, zoom 2x on the counter ROI."""
+        match = re.search(r"知情者(\d+)/(\d+)", text)
+        if match:
+            return match
+        x0, y0, x1, y1 = KNOWER_COUNT_ROI
+        crop = frame[y0:y1, x0:x1]
+        if crop.size == 0:
+            return None
+        zoomed = cv2.resize(crop, (0, 0), fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+        z_text = _compact_ocr(self._ocr_fn(zoomed, (0, 0, zoomed.shape[1], zoomed.shape[0])))
+        return re.search(r"知情者(\d+)/(\d+)", z_text)
+
     def _read_shop_offers(self, frame: np.ndarray) -> list[ShopOffer]:
         offers: list[ShopOffer] = []
+        seen_sigs: set[tuple[str, str]] = set()
         for idx, (x, y) in enumerate(SHOP_SLOTS_1080P):
             title = re.sub(
                 r"[^一-鿿]", "", "".join(self._ocr_fn(frame, (x - 270, y - 185, x - 145, y - 150)))
@@ -309,6 +356,21 @@ class CardGameRunner:
             if not title:
                 continue
             desc = "".join(self._ocr_fn(frame, (x - 294, y - 150, x + 80, y - 42)))
+            # Guard against popup/tooltip bleed producing duplicate (title, desc) across any slots.
+            if (title, desc) in seen_sigs:
+                self._sleep(0.15)
+                retry_frame = self._controller.screencap_1080p()
+                r_title = re.sub(
+                    r"[^一-鿿]",
+                    "",
+                    "".join(self._ocr_fn(retry_frame, (x - 270, y - 185, x - 145, y - 150))),
+                )
+                r_desc = "".join(self._ocr_fn(retry_frame, (x - 294, y - 150, x + 80, y - 42)))
+                if not r_title or (r_title, r_desc) in seen_sigs:
+                    return []
+                title, desc = r_title, r_desc
+                frame = retry_frame
+            seen_sigs.add((title, desc))
             price = read_price(self._ocr_fn(frame, (x - 60, y - 16, x + 30, y + 16)))
             if price is None or not 1 <= price <= MAX_VALID_PRICE:
                 return []
@@ -316,12 +378,28 @@ class CardGameRunner:
         return offers
 
     def _handle_shop(self, frame: np.ndarray, text: str) -> CardRunResult | None:
+        if self._shop_refresh_round != self._state.round_index:
+            self._shop_refresh_round = self._state.round_index
+            self._shop_rerolls = 0
+            self._pending_refresh_before_money = None
         money = read_clues(self._ocr_fn(frame, MONEY_ROI))
         if money is None:
             return self._stop_with_frame(
                 frame, "card_shop_balance", "shop_balance_unknown", "商店线索余额不明确，已停止"
             )
-        count_match = re.search(r"知情者(\d+)/(\d+)", text)
+        if self._pending_refresh_before_money is not None:
+            if money < self._pending_refresh_before_money:
+                self._shop_rerolls += 1
+                self._pending_refresh_before_money = None
+            else:
+                self._pending_refresh_before_money = None
+                return self._stop_with_frame(
+                    frame,
+                    "card_shop_receipt",
+                    "shop_unconfirmed",
+                    "上次刷新扣款仍未确认，停止操作",
+                )
+        count_match = self._read_knower_count(frame, text)
         if count_match:
             occupied, capacity = map(int, count_match.groups())
             if (
@@ -353,6 +431,7 @@ class CardGameRunner:
         refreshing = decision.action == "reroll" and "更换" in text
         if not buying and not refreshing:
             self._shop_rerolls = 0
+            self._pending_refresh_before_money = None
             self._click_btn("下一回合")
             return None
 
@@ -360,11 +439,15 @@ class CardGameRunner:
         current = _compact_ocr(self._ocr_fn(frame, FULL_SCREEN_ROI))
         if any(word in current for word in STAMINA_POPUP_KEYWORDS):
             return self._handle_stamina_popup(frame, current)
+        fresh_count = self._read_knower_count(frame, current) if count_match else None
         if (
             "桌边服务" not in current
             or "下一回合" not in current
             or (refreshing and "更换" not in current)
-            or (count_match and count_match.group(0) not in current)
+            or (
+                count_match
+                and (fresh_count is None or fresh_count.groups() != count_match.groups())
+            )
             or read_clues(self._ocr_fn(frame, MONEY_ROI)) != money
             or self._read_shop_offers(frame) != offers
         ):
@@ -375,6 +458,8 @@ class CardGameRunner:
         if buying:
             self._controller.click_1080p(*offer.position)
         else:
+            # Record pre-click balance so a retry confirms deduction instead of double-paying.
+            self._pending_refresh_before_money = money
             self._click_btn("更换")
         deadline = self._monotonic() + 4
         previous = None
@@ -398,6 +483,7 @@ class CardGameRunner:
                     updated = self._read_shop_offers(frame)
                     if updated and updated != offers:
                         self._shop_rerolls += 1
+                        self._pending_refresh_before_money = None
                         return None
             previous = balance
             self._sleep(0.1)
@@ -486,9 +572,17 @@ class CardGameRunner:
         if any(word in controls for word in STAMINA_POPUP_KEYWORDS):
             return self._handle_stamina_popup(latest, controls)
         if not verified:
+            # Pre-reset before retry: if Reset button is visible and we haven't tried resetting
+            # this turn, flatten any residual raised cards once before re-recognizing.
+            if "重置" in controls and not self._selection_reset_attempted:
+                self._selection_reset_attempted = True
+                self._click_btn("重置")
+                self._sleep(0.25)
+                return None
             return self._stop_with_frame(
                 latest, "card_selection", "selection_unconfirmed", "手牌或抬起位置未确认，停止操作"
             )
+        self._selection_reset_attempted = False
         button = "出牌" if decision.kind == "play" else "弃牌"
         count_pattern = re.compile(button + r"[（(]?([0-9]{1,2})(?![0-9])")
         count = count_pattern.search(controls)
