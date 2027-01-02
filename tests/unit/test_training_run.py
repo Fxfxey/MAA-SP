@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from agent.coffee.claim_guard import ClaimGuard
+from agent.core.focus_guard import FocusGuard
 from agent.core.training_plan import resolve_target
 from agent.lifecycle import training_run
 from agent.lifecycle.training_run import Exercise, TrainingStopped
@@ -59,6 +60,7 @@ def _make_exercise(
     ex.frame = frames[0]
     ex.captured_at = 0.0
     ex.guard = ClaimGuard(tmp_path, training=True)
+    ex.focus_guard = FocusGuard(is_foreground=lambda: True, sleep_fn=ex.io.sleep)
     return ex, ex.io
 
 
@@ -212,3 +214,45 @@ def test_leftover_reward_respects_reserve_and_skips_claim(tmp_path: Path, monkey
     assert ("key", 27) in io.events
     assert ("click", 1131, 763) not in io.events
     assert not ex.guard.pending()
+
+
+def test_training_run_pre_combat_focus_loss_resumes_and_post_combat_refuses_retry(
+    tmp_path: Path, monkeypatch
+):
+    frames = [_solid_1080p(50)]
+    ex, io = _make_exercise(tmp_path, frames)
+    focus_states = iter([False, True])
+    ex.focus_guard = FocusGuard(
+        is_foreground=lambda: next(focus_states, True),
+        sleep_fn=lambda _: None,
+        recovery_timeout_sec=5.0,
+    )
+    monkeypatch.setattr(
+        training_run,
+        "option",
+        lambda _ctx, _node, key, default="": {
+            "RunTier": "Highest",
+            "RunClaims": "Once",
+            "RunReserve": "Keep0",
+        }.get(key, default),
+    )
+    monkeypatch.setattr(ex, "_detect_leftover_reward", lambda: False)
+
+    nav_attempts = {"n": 0}
+
+    def fake_navigate():
+        nav_attempts["n"] += 1
+        if nav_attempts["n"] == 1:
+            raise TrainingStopped("操作前页面已变化")
+
+    monkeypatch.setattr(ex, "navigate", fake_navigate)
+    monkeypatch.setattr(ex, "select", lambda _tier: 120)
+    monkeypatch.setattr(training_run, "fight", lambda *_a, **_kw: False)
+
+    with pytest.raises(TrainingStopped, match="不自动重试"):
+        ex.run()
+
+    # Pre-combat focus loss resumed once (nav_attempts == 2), then post-combat refused retry.
+    assert nav_attempts["n"] == 2
+    assert ex.focus_guard.committed is True
+    assert ("click", 1668, 987) in io.events

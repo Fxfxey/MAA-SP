@@ -15,6 +15,7 @@ from maa.custom_action import CustomAction
 
 from agent.coffee.claim_guard import ClaimGuard
 from agent.core.controller_io import ControlStopped, MaaControllerAdapter
+from agent.core.focus_guard import FocusGuard
 from agent.core.logging_utils import create_logger
 from agent.core.safety_guard import RiskCategory, SafetyRedlineError, assert_no_risk_signal
 from agent.core.training_combat import TrainingCombat
@@ -58,6 +59,7 @@ class Exercise:
         self.io = MaaControllerAdapter.from_tasker(context.tasker)
         self.frame = None
         self.guard = ClaimGuard(Path(os.environ.get("PI_USER_DATA_DIR") or "."), training=True)
+        self.focus_guard = FocusGuard(sleep_fn=self.io.sleep)
 
     def capture(self):
         self.captured_at = time.monotonic()
@@ -613,8 +615,19 @@ class Exercise:
             self._claim_leftover_reward(reserve=reserve, limit=limit)
             return
         combat = TrainingCombat(self.mode, self.lock)
-        self.navigate()
-        balance = self.select(tier)
+        while True:
+            try:
+                self.navigate()
+                balance = self.select(tier)
+                break
+            except TrainingStopped as exc:
+                recovery = self.focus_guard.handle_interruption(str(exc))
+                if recovery.resumable:
+                    LOG.info("任务失焦恢复：%s", recovery.message)
+                    continue
+                if recovery.focus_lost:
+                    raise TrainingStopped(recovery.message) from exc
+                raise
         if not 0 <= balance <= 240:
             raise TrainingStopped("精力读数异常")
         if limit == 0:
@@ -644,24 +657,32 @@ class Exercise:
             balance,
             reserve,
         )
-        for index in range(rounds):
-            if index == 0:
-                self.io.click_1080p(1668, 987)
-            else:
-                combat = TrainingCombat(self.mode, self.lock)
-                self.wait("续战结算页", self.result)
-                self.verify_fresh(
-                    [(555, 133, 725, 180), (753, 605, 881, 686)],
-                    recheck=self.result,
-                )
-                self.io.click_1080p(1214, 989)
-            if not fight(self.context, self.io, combat, LOG):
-                self.capture()
-                raise TrainingStopped("战斗未完成")
-            if limit:
-                self.claim(balance)
-                balance -= self.target.cost
-                LOG.info("单倍结算已确认 %d/%d，预计剩余 %d 精力", index + 1, rounds, balance)
+        try:
+            for index in range(rounds):
+                if index == 0:
+                    self.focus_guard.mark_committed()
+                    self.io.click_1080p(1668, 987)
+                else:
+                    combat = TrainingCombat(self.mode, self.lock)
+                    self.wait("续战结算页", self.result)
+                    self.verify_fresh(
+                        [(555, 133, 725, 180), (753, 605, 881, 686)],
+                        recheck=self.result,
+                    )
+                    self.focus_guard.mark_committed()
+                    self.io.click_1080p(1214, 989)
+                if not fight(self.context, self.io, combat, LOG):
+                    self.capture()
+                    raise TrainingStopped("战斗未完成")
+                if limit:
+                    self.claim(balance)
+                    balance -= self.target.cost
+                    LOG.info("单倍结算已确认 %d/%d，预计剩余 %d 精力", index + 1, rounds, balance)
+        except TrainingStopped as exc:
+            if self.focus_guard.committed:
+                post = self.focus_guard.handle_interruption(str(exc))
+                raise TrainingStopped(post.message) from exc
+            raise
 
 
 @AgentServer.custom_action("RunTraining")
