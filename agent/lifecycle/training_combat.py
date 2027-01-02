@@ -1,12 +1,19 @@
-"""Run one manually entered training battle through the MaaFramework controller."""
+# SilverRoutine, MIT, Copyright (c) 2026 SVHP contributors. See THIRD_PARTY_LICENSES.md.
+# ok-sp, AGPL-3.0, commit 1ca0b56106d534730f532a860d946abcbc365ef4. See THIRD_PARTY_LICENSES.md.
+# Adapted 2027-01-02: SilverRoutine burst combo & Q-grace + ok-sp any_ultimate/any_skill.
+"""Run one training battle through the MaaFramework controller."""
+
+from __future__ import annotations
 
 import time
 
 import cv2
+import numpy as np
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
+from agent.core.combat_vision import any_skill, any_ultimate
 from agent.core.controller_io import ControlStopped, MaaControllerAdapter
 from agent.core.logging_utils import create_logger
 from agent.core.training_combat import (
@@ -17,9 +24,16 @@ from agent.core.training_combat import (
     parse_combat_progress,
 )
 
+# Grace window after casting Q ultimate when HUD is temporarily hidden by cutscene.
+Q_GRACE_SECONDS = 6.0
+# Minimum cooldown before recasting Q/E if icon stays bright.
+SKILL_RECAST_SECONDS = 2.8
+# Attack burst cadence (seconds between left clicks).
+ATTACK_BURST_INTERVAL = 0.12
 
-def observe_battle(context, image):
-    def recognize(name):
+
+def observe_battle(context, image: np.ndarray, frame_1080p: np.ndarray | None = None):
+    def recognize(name: str):
         detail = context.run_recognition(name, image)
         return detail if detail and detail.hit else None
 
@@ -36,14 +50,22 @@ def observe_battle(context, image):
         return BattleObservation(BattlePhase.WON, progress=progress)
     if not (recognize("__TrainingCombatTimer") and recognize("__TrainingCombatSkillKey")):
         return BattleObservation(BattlePhase.UNKNOWN)
+
+    q_tpl = bool(recognize("__TrainingCombatUltimateReady"))
+    q_pix = False
+    e_pix = False
+    if frame_1080p is not None:
+        q_pix, _ = any_ultimate(frame_1080p)
+        e_pix, _ = any_skill(frame_1080p)
     return BattleObservation(
         BattlePhase.ACTIVE,
-        q_ready=bool(recognize("__TrainingCombatUltimateReady")),
+        q_ready=q_tpl or q_pix,
+        e_ready=e_pix,
         progress=progress,
     )
 
 
-def exercise_entry(context, image):
+def exercise_entry(context, image: np.ndarray):
     """cap_092: verify the selected row, matching detail, cost and available energy."""
     if image[242:275, 175:230].mean() < 150 or image[246:270, 209:230].min() < 150:
         return None
@@ -59,36 +81,67 @@ def exercise_entry(context, image):
     return balance if 30 <= balance <= 240 else None
 
 
-def option(context, node, name, default):
+def option(context, node: str, name: str, default):
     data = context.get_node_data(node) or {}
     return data.get("attach", {}).get(name, default)
 
 
-def fight(context, adapter, combat, log):
-    """Run within the caller's controller lifetime, including after settlement."""
+def _attack_burst(adapter: MaaControllerAdapter, tasker, count: int) -> None:
+    """Issue a smooth left-click attack burst while respecting tasker cancellation."""
+    for idx in range(count):
+        if tasker.stopping:
+            return
+        adapter.click_1080p(960, 540)
+        if idx + 1 < count:
+            adapter.sleep(ATTACK_BURST_INTERVAL)
+
+
+def fight(context, adapter: MaaControllerAdapter, combat: TrainingCombat, log) -> bool:
+    """Run one battle using SilverRoutine combo pacing + ok-sp character-agnostic Q/E detection."""
     tasker = context.tasker
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + 180.0
     last_active = time.monotonic()
+    last_q_at: float | None = None
+    last_e_at: float | None = None
     engaged = False
     total = None
     completed = False
+    cancelled_streak = 0
     timer = None
-    while time.monotonic() < min(deadline, last_active + 8):
+
+    while time.monotonic() < deadline:
+        now = time.monotonic()
+        in_q_grace = last_q_at is not None and (now - last_q_at) < Q_GRACE_SECONDS
+        timeout_limit = last_active + (12.0 if in_q_grace else 8.0)
+        if now >= timeout_limit or tasker.stopping:
+            break
+
         captured = time.monotonic()
         frame = adapter.screencap_1080p()
         image = cv2.resize(frame, (1280, 720), interpolation=cv2.INTER_AREA)
-        observation = observe_battle(context, image)
+        observation = observe_battle(context, image, frame_1080p=frame)
         now = time.monotonic()
-        if tasker.stopping or now >= min(deadline, last_active + 8):
+
+        if tasker.stopping or now >= deadline:
             break
         if observation.phase in (BattlePhase.CANCELLED, BattlePhase.LOST):
+            if engaged and observation.phase is BattlePhase.CANCELLED and not in_q_grace:
+                cancelled_streak += 1
+                if cancelled_streak >= 2:
+                    log.info("连续确认已离开战斗界面进入战后阶段，结束战斗循环")
+                    return True
+                adapter.sleep(0.15)
+                continue
             break
+        cancelled_streak = 0
         if observation.phase is BattlePhase.UNKNOWN or now - captured > 0.8:
             combat.interrupt()
             if completed:
                 break
-            adapter.sleep(0.08)
+            adapter.sleep(0.08 if not in_q_grace else 0.25)
             continue
+
+        assert observation.progress is not None
         if total is None:
             total = observation.progress[1]
         if observation.progress[1] != total:
@@ -104,6 +157,7 @@ def fight(context, adapter, combat, log):
             continue
         if completed:
             break
+
         # A frozen timer cannot authorise another input.
         digits = image[111:126, 622:678]
         if timer is not None and cv2.absdiff(digits, timer).mean() < 1:
@@ -112,27 +166,58 @@ def fight(context, adapter, combat, log):
             continue
         timer = digits.copy()
         last_active = now
-        action = combat.observe(observation)
+
+        # Allow Q/E recast in Current mode once cooldown has elapsed.
+        if last_q_at is not None and (now - last_q_at) >= SKILL_RECAST_SECONDS:
+            combat.rearm_skill(BattleAction.ULTIMATE)
+        if last_e_at is not None and (now - last_e_at) >= SKILL_RECAST_SECONDS:
+            combat.rearm_skill(BattleAction.SKILL)
+
+        # Suppress immediate duplicate Q/E recast while cooldown animation settles.
+        q_ready = observation.q_ready and (
+            last_q_at is None or (now - last_q_at) >= SKILL_RECAST_SECONDS
+        )
+        e_ready = observation.e_ready and (
+            last_e_at is None or (now - last_e_at) >= SKILL_RECAST_SECONDS
+        )
+        filtered_obs = BattleObservation(
+            phase=observation.phase,
+            parry=observation.parry,
+            dodge=observation.dodge,
+            q_ready=q_ready,
+            e_ready=e_ready,
+            progress=observation.progress,
+        )
+        action = combat.observe(filtered_obs)
         if action is BattleAction.STOP:
             break
         if action is BattleAction.WAIT:
             continue
+
         if action is BattleAction.SWITCH:
             adapter.click_key(ord(str(combat.slot)))
+            adapter.sleep(0.14)
         elif action is BattleAction.LOCK:
             adapter.middle_click_center()
+            adapter.sleep(0.08)
         elif action is BattleAction.ULTIMATE:
             adapter.click_key(ord("Q"))
+            last_q_at = time.monotonic()
+            adapter.sleep(0.16)
         elif action is BattleAction.SKILL:
             adapter.click_key(ord("E"))
+            last_e_at = time.monotonic()
+            adapter.sleep(0.14)
         elif action is BattleAction.ATTACK:
-            adapter.click_1080p(960, 540)
+            # Smooth 3-hit burst per confirmed HUD cycle (SilverRoutine pacing).
+            _attack_burst(adapter, tasker, 3)
+            adapter.sleep(0.06)
         else:
             break
+
         engaged = True
         if action is not BattleAction.ATTACK:
             combat.interrupt()
-        adapter.sleep(0.10)
     return False
 
 

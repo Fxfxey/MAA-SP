@@ -85,6 +85,10 @@ class TrainingCombat:
         """Require fresh consecutive observations after a transition or input."""
         self._previous = None
 
+    def rearm_skill(self, action: BattleAction) -> None:
+        """Allow a previously consumed skill to fire again after its recast cooldown."""
+        self._used_skills.discard(action)
+
     def observe(self, observation: BattleObservation) -> BattleAction:
         if self.outcome is not None:
             return BattleAction.STOP

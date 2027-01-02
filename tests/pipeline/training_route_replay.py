@@ -24,7 +24,7 @@ def exercise_replay(still, samples, events, *, double_result=False):
             seen += 1
 
             if phase in (9, 14):
-                assert event in (81, (640, 360))
+                assert event in (69, 81, (640, 360))
                 continue
             if phase in (11, 16):
                 assert event == 70
