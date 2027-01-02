@@ -73,6 +73,7 @@ def test_training_tasks_consolidated_and_categories_properly_linked() -> None:
         expected_by_cat.setdefault(target.category, set()).add(target.name)
 
     category_option = stages["option"]["TrainingCategory"]
+    stage_override_nodes: set[str] = set()
     for case in category_option["cases"]:
         cat_label = locale[case["label"][1:]]
         assert len(case["option"]) == 1
@@ -80,6 +81,20 @@ def test_training_tasks_consolidated_and_categories_properly_linked() -> None:
         stage_cases = stages["option"][stage_opt_name]["cases"]
         stage_labels = {locale[sc["label"][1:]] for sc in stage_cases}
         assert stage_labels == expected_by_cat[cat_label]
+        for sc in stage_cases:
+            stage_override_nodes.update(sc["pipeline_override"].keys())
+
+    # Ensure AutoRun attach targets do not collide across options
+    auto_run = next(
+        c for c in training["option"]["TrainingFunction"]["cases"] if c["name"] == "AutoRun"
+    )
+    assert "TrainingCategory" in auto_run["option"]
+    tier_nodes = set(training["option"]["RunTier"]["cases"][0]["pipeline_override"].keys())
+    claim_nodes = set(training["option"]["RunClaims"]["cases"][0]["pipeline_override"].keys())
+    reserve_nodes = set(training["option"]["RunReserve"]["cases"][0]["pipeline_override"].keys())
+    assert stage_override_nodes.isdisjoint(tier_nodes)
+    assert stage_override_nodes.isdisjoint(claim_nodes)
+    assert stage_override_nodes.isdisjoint(reserve_nodes)
 
 
 def test_card_game_and_card_advice_are_merged() -> None:

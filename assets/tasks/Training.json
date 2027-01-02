@@ -31,23 +31,12 @@
                         }
                     },
                     "option": [
+                        "TrainingCategory",
                         "RunTier",
                         "RunClaims",
                         "RunReserve",
                         "CombatMode",
                         "CombatLock"
-                    ]
-                },
-                {
-                    "name": "SelectStage",
-                    "label": "$option.TrainingFunction.SelectStage.label",
-                    "pipeline_override": {
-                        "TrainingHubEntry": {
-                            "next": ["TrainingSelectEntry"]
-                        }
-                    },
-                    "option": [
-                        "TrainingCategory"
                     ]
                 },
                 {
@@ -109,12 +98,13 @@
         "RunClaims": {
             "type": "select",
             "label": "$option.RunClaims",
-            "default_case": "Off",
+            "default_case": "Once",
             "cases": [
                 {"name": "Off", "label": "$option.RunClaims.Off", "pipeline_override": {"__RunClaim": {"attach": {"RunClaims": "Off"}}}},
                 {"name": "Once", "label": "$option.RunClaims.Once", "pipeline_override": {"__RunClaim": {"attach": {"RunClaims": "Once"}}}},
                 {"name": "Twice", "label": "$option.RunClaims.Twice", "pipeline_override": {"__RunClaim": {"attach": {"RunClaims": "Twice"}}}},
-                {"name": "Three", "label": "$option.RunClaims.Three", "pipeline_override": {"__RunClaim": {"attach": {"RunClaims": "Three"}}}}
+                {"name": "Three", "label": "$option.RunClaims.Three", "pipeline_override": {"__RunClaim": {"attach": {"RunClaims": "Three"}}}},
+                {"name": "All", "label": "$option.RunClaims.All", "pipeline_override": {"__RunClaim": {"attach": {"RunClaims": "All"}}}}
             ]
         },
         "RunReserve": {
@@ -153,7 +143,7 @@
         "CombatLock": {
             "type": "select",
             "label": "$option.CombatLock",
-            "default_case": "Off",
+            "default_case": "On",
             "cases": [
                 {"name": "Off", "label": "$option.CombatLock.Off", "pipeline_override": {"__TrainingCombatTimer": {"attach": {"CombatLock": "Off"}}}},
                 {"name": "On", "label": "$option.CombatLock.On", "pipeline_override": {"__TrainingCombatTimer": {"attach": {"CombatLock": "On"}}}}
