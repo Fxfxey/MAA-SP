@@ -166,6 +166,11 @@ class MaaControllerAdapter:
         width, height = self._ctrl_size
         self._send("中键锁敌", self._controller.post_click, width // 2, height // 2, 2)
 
+    def right_click_center(self) -> None:
+        """Win32 contact 1 is the right mouse button (yellow-flash parry)."""
+        width, height = self._ctrl_size
+        self._send("右键化解", self._controller.post_click, width // 2, height // 2, 1)
+
     def move_1080p(self, x: int, y: int) -> None:
         """Perform a harmless pointer move when supported by the controller, else no-op."""
         post_move = getattr(self._controller, "post_move", None)

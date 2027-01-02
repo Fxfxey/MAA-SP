@@ -76,6 +76,7 @@ Pass experience checks adapted on 2027-01-01 from [pass_xp.py](https://github.co
 - Adapted the shop speed-label filter from src/svhp/activities/redvine/vision.py at 2ba77e02a28da9f3ffb705871c0adb0e8d9a7c01 on 2027-01-01. Ambiguous balances are rejected.
 - Adapted the weekly counter from the same fixed stamina.py on 2027-01-01 for read-only weekly reports.
 - Adapted on 2026-12-31 and 2027-01-02 from src/svhp/tasks/stamina.py (combat progress, main carry / rotation burst sequences, Q-animation grace period, full-catalog stage selection, and bright reward detection). MAA-SP validates each step through its own controller.
+- Ported on 2027-01-02 from src/svhp/tasks/defend_templates.py at `33e466b74061fbce7f0c138198060492434cd676` (sub-millisecond embedded grayscale templates for yellow-flash parry and red-flash dodge prompts).
 
 ```text
 MIT License

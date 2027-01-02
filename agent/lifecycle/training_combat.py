@@ -15,6 +15,7 @@ from maa.custom_action import CustomAction
 
 from agent.core.combat_vision import any_skill, any_ultimate
 from agent.core.controller_io import ControlStopped, MaaControllerAdapter
+from agent.core.defend_templates import match_defend_prompt_fast
 from agent.core.logging_utils import create_logger
 from agent.core.training_combat import (
     BattleAction,
@@ -31,6 +32,9 @@ Q_RECAST_SECONDS = 8.0
 SKILL_RECAST_SECONDS = 3.0
 # Attack burst cadence (seconds between left clicks).
 ATTACK_BURST_INTERVAL = 0.12
+# Win32 Shift virtual key for red-flash dodge and cooldown to suppress fade-out double triggers.
+VK_SHIFT = 0x10
+DEFEND_COOLDOWN_SECONDS = 0.45
 
 
 def observe_battle(context, image: np.ndarray, frame_1080p: np.ndarray | None = None):
@@ -68,11 +72,18 @@ def observe_battle(context, image: np.ndarray, frame_1080p: np.ndarray | None = 
     q_tpl = bool(recognize("__TrainingCombatUltimateReady"))
     q_pix = False
     e_pix = False
+    parry = False
+    dodge = False
     if frame_1080p is not None:
         q_pix, _ = any_ultimate(frame_1080p)
         e_pix, _ = any_skill(frame_1080p)
+        defend_hit, _ = match_defend_prompt_fast(frame_1080p)
+        parry = defend_hit == "parry"
+        dodge = defend_hit == "dodge"
     return BattleObservation(
         BattlePhase.ACTIVE,
+        parry=parry,
+        dodge=dodge,
         q_ready=q_tpl or q_pix,
         e_ready=e_pix,
         progress=progress,
@@ -100,14 +111,47 @@ def option(context, node: str, name: str, default):
     return data.get("attach", {}).get(name, default)
 
 
-def _attack_burst(adapter: MaaControllerAdapter, tasker, count: int) -> None:
-    """Issue a smooth left-click attack burst while respecting tasker cancellation."""
+def _try_defend_fast(
+    adapter: MaaControllerAdapter,
+    frame_1080p: np.ndarray,
+    last_defend_at: float | None,
+    log,
+) -> tuple[bool, float | None]:
+    """Sub-millisecond bullet-time yellow-flash parry / red-flash dodge response."""
+    now = time.monotonic()
+    if last_defend_at is not None and (now - last_defend_at) < DEFEND_COOLDOWN_SECONDS:
+        return False, last_defend_at
+    # Note: gray-zone `need_ocr_verify` is intentionally not dispatched to OCR here
+    # to preserve sub-millisecond zero-OCR polling overhead; high-confidence templates only.
+    hit, _need_ocr = match_defend_prompt_fast(frame_1080p)
+    if hit == "dodge":
+        adapter.click_key(VK_SHIFT)
+        log.info("触发红光闪避（Shift）")
+        return True, time.monotonic()
+    if hit == "parry":
+        adapter.right_click_center()
+        log.info("触发黄光化解（鼠标右键）")
+        return True, time.monotonic()
+    return False, last_defend_at
+
+
+def _attack_burst(
+    adapter: MaaControllerAdapter,
+    tasker,
+    count: int,
+    *,
+    poll_defend=None,
+) -> bool:
+    """Issue an interruptible left-click burst; returns True if interrupted by parry/dodge."""
     for idx in range(count):
         if tasker.stopping:
-            return
+            return False
         adapter.click_1080p(960, 540)
         if idx + 1 < count:
             adapter.sleep(ATTACK_BURST_INTERVAL)
+            if poll_defend is not None and poll_defend():
+                return True
+    return False
 
 
 def fight(context, adapter: MaaControllerAdapter, combat: TrainingCombat, log) -> bool:
@@ -117,6 +161,7 @@ def fight(context, adapter: MaaControllerAdapter, combat: TrainingCombat, log) -
     last_active = time.monotonic()
     last_q_at: float | None = None
     last_e_at: float | None = None
+    last_defend_at: float | None = None
     engaged = False
     total = None
     completed = False
@@ -133,6 +178,14 @@ def fight(context, adapter: MaaControllerAdapter, combat: TrainingCombat, log) -
 
         captured = time.monotonic()
         frame = adapter.screencap_1080p()
+        # Low-latency bullet-time parry/dodge check before running full OCR.
+        if engaged:
+            defended, last_defend_at = _try_defend_fast(adapter, frame, last_defend_at, log)
+            if defended:
+                last_active = time.monotonic()
+                combat.interrupt()
+                adapter.sleep(0.06)
+                continue
         image = cv2.resize(frame, (1280, 720), interpolation=cv2.INTER_AREA)
         observation = observe_battle(context, image, frame_1080p=frame)
         now = time.monotonic()
@@ -196,10 +249,14 @@ def fight(context, adapter: MaaControllerAdapter, combat: TrainingCombat, log) -
         e_ready = observation.e_ready and (
             last_e_at is None or (now - last_e_at) >= SKILL_RECAST_SECONDS
         )
+        # Suppress duplicate defend triggers during cooldown across both fast and observe paths.
+        in_defend_cooldown = (
+            last_defend_at is not None and (now - last_defend_at) < DEFEND_COOLDOWN_SECONDS
+        )
         filtered_obs = BattleObservation(
             phase=observation.phase,
-            parry=observation.parry,
-            dodge=observation.dodge,
+            parry=False if in_defend_cooldown else observation.parry,
+            dodge=False if in_defend_cooldown else observation.dodge,
             q_ready=q_ready,
             e_ready=e_ready,
             progress=observation.progress,
@@ -224,22 +281,34 @@ def fight(context, adapter: MaaControllerAdapter, combat: TrainingCombat, log) -
             adapter.click_key(ord("E"))
             last_e_at = time.monotonic()
             adapter.sleep(0.14)
+        elif action is BattleAction.PARRY:
+            adapter.right_click_center()
+            last_defend_at = time.monotonic()
+            log.info("触发黄光化解（鼠标右键）")
+            adapter.sleep(0.08)
+        elif action is BattleAction.DODGE:
+            adapter.click_key(VK_SHIFT)
+            last_defend_at = time.monotonic()
+            log.info("触发红光闪避（Shift）")
+            adapter.sleep(0.08)
         elif action is BattleAction.ATTACK:
-            _attack_burst(adapter, tasker, 4)
+            # Short 2-click burst (~0.15s) keeps bullet-time parry/dodge polling responsive
+            # without discarding frames that may contain the battle-end (WON) transition.
+            _attack_burst(adapter, tasker, 2)
             burst_count += 1
             # SilverRoutine periodic skill fallback for Current mode across all characters.
             if combat.slot == 0 and not tasker.stopping:
-                if burst_count % 2 == 0 and (
+                if burst_count % 4 == 0 and (
                     last_e_at is None or (time.monotonic() - last_e_at) >= SKILL_RECAST_SECONDS
                 ):
                     adapter.click_key(ord("E"))
                     last_e_at = time.monotonic()
-                elif burst_count % 5 == 0 and (
+                elif burst_count % 10 == 0 and (
                     last_q_at is None or (time.monotonic() - last_q_at) >= Q_RECAST_SECONDS
                 ):
                     adapter.click_key(ord("Q"))
                     last_q_at = time.monotonic()
-            adapter.sleep(0.05)
+            adapter.sleep(0.03)
         else:
             break
 
