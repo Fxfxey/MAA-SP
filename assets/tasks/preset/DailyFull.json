@@ -4,11 +4,12 @@
             "name": "DailyFull",
             "label": "$preset.DailyFull.label",
             "description": "$preset.DailyFull.description",
-            "task": [
+            "pretask": [
                 {
-                    "name": "EnterWorld",
-                    "enabled": true
-                },
+                    "name": "LaunchGamePC"
+                }
+            ],
+            "task": [
                 {
                     "name": "RealEstate",
                     "enabled": true

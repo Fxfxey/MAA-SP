@@ -3,6 +3,9 @@
         "next": [
             "MailRewardsPage",
             "MailRewardsOpen",
+            "[JumpBack]LoginClickStart",
+            "[JumpBack]SceneCollectMonthlyOnce",
+            "[JumpBack]SceneWaitLoadingExit",
             "[JumpBack]__SceneWorldCandidate"
         ]
     },
@@ -75,6 +78,9 @@
             "AchievementRewardsPage",
             "AchievementRewardsOpen",
             "AchievementRewardsTurnPage",
+            "[JumpBack]LoginClickStart",
+            "[JumpBack]SceneCollectMonthlyOnce",
+            "[JumpBack]SceneWaitLoadingExit",
             "[JumpBack]__SceneWorldCandidate"
         ]
     },

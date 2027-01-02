@@ -158,6 +158,7 @@
     "SceneEnterMenu": {
         "next": [
             "SceneInMenu",
+            "[JumpBack]LoginClickStart",
             "[JumpBack]SceneDismissRewardOnce",
             "[JumpBack]SceneCollectMonthlyOnce",
             "[JumpBack]SceneWaitLoadingExit",

@@ -1,4 +1,9 @@
 {
+    "CardGameHubEntry": {
+        "next": [
+            "CardGameEntry"
+        ]
+    },
     "CardGameEntry": {
         "next": [
             "CardGameInMain",

@@ -22,6 +22,9 @@
         "next": [
             "ReputationRead",
             "ReputationOpen",
+            "[JumpBack]LoginClickStart",
+            "[JumpBack]SceneCollectMonthlyOnce",
+            "[JumpBack]SceneWaitLoadingExit",
             "[JumpBack]__SceneWorldCandidate"
         ]
     },
@@ -77,6 +80,9 @@
             "TrainingRead",
             "TrainingSwitch",
             "TrainingOpen",
+            "[JumpBack]LoginClickStart",
+            "[JumpBack]SceneCollectMonthlyOnce",
+            "[JumpBack]SceneWaitLoadingExit",
             "[JumpBack]__SceneWorldCandidate"
         ]
     },

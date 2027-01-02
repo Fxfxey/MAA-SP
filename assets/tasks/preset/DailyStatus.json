@@ -6,7 +6,13 @@
             "description": "$preset.DailyStatus.description",
             "task": [
                 {"name": "ReputationStatus", "enabled": true},
-                {"name": "TrainingStatus", "enabled": true}
+                {
+                    "name": "Training",
+                    "enabled": true,
+                    "option": {
+                        "TrainingFunction": "StaminaPlan"
+                    }
+                }
             ]
         }
     ]

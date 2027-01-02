@@ -1,0 +1,204 @@
+{
+    "task": [
+        {
+            "name": "Training",
+            "label": "$task.Training.label",
+            "description": "$task.Training.description",
+            "entry": "TrainingHubEntry",
+            "group": [
+                "daily_rewards"
+            ],
+            "controller": [
+                "Win32-Front"
+            ],
+            "option": [
+                "TrainingFunction"
+            ]
+        }
+    ],
+    "option": {
+        "TrainingFunction": {
+            "type": "select",
+            "label": "$option.TrainingFunction.label",
+            "default_case": "AutoRun",
+            "cases": [
+                {
+                    "name": "AutoRun",
+                    "label": "$option.TrainingFunction.AutoRun.label",
+                    "pipeline_override": {
+                        "TrainingHubEntry": {
+                            "next": ["TrainingRunEntry"]
+                        }
+                    },
+                    "option": [
+                        "RunTier",
+                        "RunClaims",
+                        "RunReserve",
+                        "CombatMode",
+                        "CombatLock"
+                    ]
+                },
+                {
+                    "name": "SelectStage",
+                    "label": "$option.TrainingFunction.SelectStage.label",
+                    "pipeline_override": {
+                        "TrainingHubEntry": {
+                            "next": ["TrainingSelectEntry"]
+                        }
+                    },
+                    "option": [
+                        "TrainingCategory"
+                    ]
+                },
+                {
+                    "name": "SingleCombat",
+                    "label": "$option.TrainingFunction.SingleCombat.label",
+                    "pipeline_override": {
+                        "TrainingHubEntry": {
+                            "next": ["TrainingCombatEntry"]
+                        }
+                    },
+                    "option": [
+                        "CombatStart",
+                        "CombatMode",
+                        "CombatLock"
+                    ]
+                },
+                {
+                    "name": "StaminaPlan",
+                    "label": "$option.TrainingFunction.StaminaPlan.label",
+                    "pipeline_override": {
+                        "TrainingHubEntry": {
+                            "next": ["TrainingEntry"]
+                        }
+                    },
+                    "option": [
+                        "TrainingReserve",
+                        "TrainingPlanBudget",
+                        "TrainingPlanRounds"
+                    ]
+                },
+                {
+                    "name": "WeeklyCheck",
+                    "label": "$option.TrainingFunction.WeeklyCheck.label",
+                    "pipeline_override": {
+                        "TrainingHubEntry": {
+                            "next": ["WeeklyRead"]
+                        }
+                    },
+                    "option": [
+                        "TrainingReserve"
+                    ]
+                }
+            ]
+        },
+        "RunTier": {
+            "type": "select",
+            "label": "$option.RunTier",
+            "default_case": "Highest",
+            "cases": [
+                {"name": "Highest", "label": "$option.RunTier.Highest", "pipeline_override": {"TrainingRunEntry": {"attach": {"RunTier": "Highest"}}}},
+                {"name": "Tier1", "label": "$option.RunTier.Tier1", "pipeline_override": {"TrainingRunEntry": {"attach": {"RunTier": "Tier1"}}}},
+                {"name": "Tier2", "label": "$option.RunTier.Tier2", "pipeline_override": {"TrainingRunEntry": {"attach": {"RunTier": "Tier2"}}}},
+                {"name": "Tier3", "label": "$option.RunTier.Tier3", "pipeline_override": {"TrainingRunEntry": {"attach": {"RunTier": "Tier3"}}}},
+                {"name": "Tier4", "label": "$option.RunTier.Tier4", "pipeline_override": {"TrainingRunEntry": {"attach": {"RunTier": "Tier4"}}}},
+                {"name": "Tier5", "label": "$option.RunTier.Tier5", "pipeline_override": {"TrainingRunEntry": {"attach": {"RunTier": "Tier5"}}}},
+                {"name": "Tier6", "label": "$option.RunTier.Tier6", "pipeline_override": {"TrainingRunEntry": {"attach": {"RunTier": "Tier6"}}}}
+            ]
+        },
+        "RunClaims": {
+            "type": "select",
+            "label": "$option.RunClaims",
+            "default_case": "Off",
+            "cases": [
+                {"name": "Off", "label": "$option.RunClaims.Off", "pipeline_override": {"__RunClaim": {"attach": {"RunClaims": "Off"}}}},
+                {"name": "Once", "label": "$option.RunClaims.Once", "pipeline_override": {"__RunClaim": {"attach": {"RunClaims": "Once"}}}},
+                {"name": "Twice", "label": "$option.RunClaims.Twice", "pipeline_override": {"__RunClaim": {"attach": {"RunClaims": "Twice"}}}},
+                {"name": "Three", "label": "$option.RunClaims.Three", "pipeline_override": {"__RunClaim": {"attach": {"RunClaims": "Three"}}}}
+            ]
+        },
+        "RunReserve": {
+            "type": "select",
+            "label": "$option.RunReserve",
+            "default_case": "Keep0",
+            "cases": [
+                {"name": "Keep0", "label": "$option.RunReserve.Keep0", "pipeline_override": {"__RunBalance": {"attach": {"RunReserve": "Keep0"}}}},
+                {"name": "Keep30", "label": "$option.RunReserve.Keep30", "pipeline_override": {"__RunBalance": {"attach": {"RunReserve": "Keep30"}}}},
+                {"name": "Keep60", "label": "$option.RunReserve.Keep60", "pipeline_override": {"__RunBalance": {"attach": {"RunReserve": "Keep60"}}}},
+                {"name": "Keep120", "label": "$option.RunReserve.Keep120", "pipeline_override": {"__RunBalance": {"attach": {"RunReserve": "Keep120"}}}}
+            ]
+        },
+        "CombatStart": {
+            "type": "select",
+            "label": "$option.CombatStart",
+            "default_case": "Live",
+            "cases": [
+                {"name": "Live", "label": "$option.CombatStart.Live", "pipeline_override": {"TrainingCombatEntry": {"attach": {"CombatStart": "Live"}}}},
+                {"name": "ExerciseIV", "label": "$option.CombatStart.ExerciseIV", "pipeline_override": {"TrainingCombatEntry": {"attach": {"CombatStart": "ExerciseIV"}}}}
+            ]
+        },
+        "CombatMode": {
+            "type": "select",
+            "label": "$option.CombatMode",
+            "default_case": "Current",
+            "cases": [
+                {"name": "Current", "label": "$option.CombatMode.Current", "pipeline_override": {"__TrainingCombatObjective": {"attach": {"CombatMode": "Current"}}}},
+                {"name": "Main1", "label": "$option.CombatMode.Main1", "pipeline_override": {"__TrainingCombatObjective": {"attach": {"CombatMode": "Main1"}}}},
+                {"name": "Main2", "label": "$option.CombatMode.Main2", "pipeline_override": {"__TrainingCombatObjective": {"attach": {"CombatMode": "Main2"}}}},
+                {"name": "Main3", "label": "$option.CombatMode.Main3", "pipeline_override": {"__TrainingCombatObjective": {"attach": {"CombatMode": "Main3"}}}},
+                {"name": "Main4", "label": "$option.CombatMode.Main4", "pipeline_override": {"__TrainingCombatObjective": {"attach": {"CombatMode": "Main4"}}}},
+                {"name": "Rotation", "label": "$option.CombatMode.Rotation", "pipeline_override": {"__TrainingCombatObjective": {"attach": {"CombatMode": "Rotation"}}}}
+            ]
+        },
+        "CombatLock": {
+            "type": "select",
+            "label": "$option.CombatLock",
+            "default_case": "Off",
+            "cases": [
+                {"name": "Off", "label": "$option.CombatLock.Off", "pipeline_override": {"__TrainingCombatTimer": {"attach": {"CombatLock": "Off"}}}},
+                {"name": "On", "label": "$option.CombatLock.On", "pipeline_override": {"__TrainingCombatTimer": {"attach": {"CombatLock": "On"}}}}
+            ]
+        },
+        "TrainingPlanBudget": {
+            "type": "select",
+            "label": "$option.TrainingPlanBudget",
+            "default_case": "Limit240",
+            "cases": [
+                {"name": "Limit240", "label": "$option.TrainingPlanBudget.Limit240", "pipeline_override": {"TrainingReport": {"attach": {"TrainingPlanBudget": 240}}}},
+                {"name": "Limit30", "label": "$option.TrainingPlanBudget.Limit30", "pipeline_override": {"TrainingReport": {"attach": {"TrainingPlanBudget": 30}}}},
+                {"name": "Limit60", "label": "$option.TrainingPlanBudget.Limit60", "pipeline_override": {"TrainingReport": {"attach": {"TrainingPlanBudget": 60}}}},
+                {"name": "Limit90", "label": "$option.TrainingPlanBudget.Limit90", "pipeline_override": {"TrainingReport": {"attach": {"TrainingPlanBudget": 90}}}},
+                {"name": "Limit120", "label": "$option.TrainingPlanBudget.Limit120", "pipeline_override": {"TrainingReport": {"attach": {"TrainingPlanBudget": 120}}}},
+                {"name": "Limit150", "label": "$option.TrainingPlanBudget.Limit150", "pipeline_override": {"TrainingReport": {"attach": {"TrainingPlanBudget": 150}}}},
+                {"name": "Limit180", "label": "$option.TrainingPlanBudget.Limit180", "pipeline_override": {"TrainingReport": {"attach": {"TrainingPlanBudget": 180}}}},
+                {"name": "Limit210", "label": "$option.TrainingPlanBudget.Limit210", "pipeline_override": {"TrainingReport": {"attach": {"TrainingPlanBudget": 210}}}}
+            ]
+        },
+        "TrainingPlanRounds": {
+            "type": "select",
+            "label": "$option.TrainingPlanRounds",
+            "default_case": "Limit8",
+            "cases": [
+                {"name": "Limit8", "label": "$option.TrainingPlanRounds.Limit8", "pipeline_override": {"TrainingEntry": {"attach": {"TrainingPlanRounds": 8}}}},
+                {"name": "Limit1", "label": "$option.TrainingPlanRounds.Limit1", "pipeline_override": {"TrainingEntry": {"attach": {"TrainingPlanRounds": 1}}}},
+                {"name": "Limit2", "label": "$option.TrainingPlanRounds.Limit2", "pipeline_override": {"TrainingEntry": {"attach": {"TrainingPlanRounds": 2}}}},
+                {"name": "Limit3", "label": "$option.TrainingPlanRounds.Limit3", "pipeline_override": {"TrainingEntry": {"attach": {"TrainingPlanRounds": 3}}}},
+                {"name": "Limit4", "label": "$option.TrainingPlanRounds.Limit4", "pipeline_override": {"TrainingEntry": {"attach": {"TrainingPlanRounds": 4}}}},
+                {"name": "Limit5", "label": "$option.TrainingPlanRounds.Limit5", "pipeline_override": {"TrainingEntry": {"attach": {"TrainingPlanRounds": 5}}}},
+                {"name": "Limit6", "label": "$option.TrainingPlanRounds.Limit6", "pipeline_override": {"TrainingEntry": {"attach": {"TrainingPlanRounds": 6}}}},
+                {"name": "Limit7", "label": "$option.TrainingPlanRounds.Limit7", "pipeline_override": {"TrainingEntry": {"attach": {"TrainingPlanRounds": 7}}}}
+            ]
+        },
+        "TrainingReserve": {
+            "type": "select",
+            "label": "$option.TrainingReserve.label",
+            "default_case": "Keep0",
+            "cases": [
+                {"name": "Keep0", "label": "$option.TrainingReserve.Keep0", "pipeline_override": {"TrainingRead": {"attach": {"Reserve": 0}}}},
+                {"name": "Keep30", "label": "$option.TrainingReserve.Keep30", "pipeline_override": {"TrainingRead": {"attach": {"Reserve": 30}}}},
+                {"name": "Keep60", "label": "$option.TrainingReserve.Keep60", "pipeline_override": {"TrainingRead": {"attach": {"Reserve": 60}}}},
+                {"name": "Keep120", "label": "$option.TrainingReserve.Keep120", "pipeline_override": {"TrainingRead": {"attach": {"Reserve": 120}}}}
+            ]
+        }
+    }
+}

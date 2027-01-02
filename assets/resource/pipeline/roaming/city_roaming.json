@@ -4,8 +4,10 @@
             "CityRoamingInPage",
             "CityRoamingFromTraining",
             "CityRoamingOpenFromMenu",
+            "[JumpBack]LoginClickStart",
             "[JumpBack]SceneDismissRewardOnce",
             "[JumpBack]SceneCollectMonthlyOnce",
+            "[JumpBack]SceneWaitLoadingExit",
             "[JumpBack]__SceneWorldCandidate"
         ]
     },
