@@ -15,9 +15,12 @@ PIPELINE = ROOT / "assets/resource/pipeline/lifecycle/enter_world.json"
 
 def test_world_entry_has_no_unconditional_input_or_repeated_actions() -> None:
     nodes = json.loads(PIPELINE.read_text(encoding="utf-8"))
-    tasks = json.loads((ROOT / "assets/tasks/EnterWorld.json").read_text(encoding="utf-8"))
-    entry = tasks["task"][0]["entry"]
-    assert entry == "LoginEnterWorld"
+    nav = json.loads(
+        (ROOT / "assets/resource/pipeline/common/navigation.json").read_text(encoding="utf-8")
+    )
+    assert "[JumpBack]LoginClickStart" in nav["SceneEnterMenu"]["next"]
+    assert not (ROOT / "assets/tasks/EnterWorld.json").exists()
+    entry = "LoginEnterWorld"
 
     def walk(name: str, path: tuple[str, ...]) -> None:
         assert name not in path

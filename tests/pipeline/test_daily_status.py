@@ -170,7 +170,7 @@ def replay():
             if recording.exists() and (CAPTURES / "cap_094.png").exists():
                 import json
 
-                options = json.loads((ROOT / "assets/tasks/TrainingCombat.json").read_text("utf8"))[
+                options = json.loads((ROOT / "assets/tasks/Training.json").read_text("utf8"))[
                     "option"
                 ]
 
