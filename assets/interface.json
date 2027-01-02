@@ -72,23 +72,15 @@
     "task": [],
     "import": [
         "tasks/pretasks/LaunchGamePC.json",
-        "tasks/GiftCharacter.json",
-        "tasks/CityRoaming.json",
-        "tasks/DetectivePass.json",
-        "tasks/CardGame.json",
-        "tasks/CoffeeShop.json",
-        "tasks/RewardInspection.json",
-        "tasks/ReputationStatus.json",
+        "tasks/DailyRewards.json",
         "tasks/Training.json",
         "tasks/TrainingStages.json",
-        "tasks/ClaimRewards.json",
-        "tasks/MailRewards.json",
-        "tasks/AchievementRewards.json",
-        "tasks/RealEstate.json",
+        "tasks/CoffeeShop.json",
+        "tasks/CardGame.json",
         "tasks/CloseGamePC.json",
         "tasks/preset/DailyFull.json",
-        "tasks/preset/DailyStatus.json",
+        "tasks/preset/DailyRewardsOnly.json",
         "tasks/preset/MailAndAchievements.json",
-        "tasks/preset/DailyRewardsOnly.json"
+        "tasks/preset/DailyStatus.json"
     ]
 }

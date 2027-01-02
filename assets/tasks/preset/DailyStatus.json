@@ -5,7 +5,19 @@
             "label": "$preset.DailyStatus.label",
             "description": "$preset.DailyStatus.description",
             "task": [
-                {"name": "ReputationStatus", "enabled": true},
+                {
+                    "name": "DailyRewards",
+                    "enabled": true,
+                    "option": {
+                        "DailyRealEstate": "No",
+                        "DailyGiftCharacter": "No",
+                        "DailyCityRoaming": "No",
+                        "DailyDetectivePass": "No",
+                        "DailyMailRewards": "No",
+                        "DailyAchievementRewards": "No",
+                        "DailyReputationCheck": "Yes"
+                    }
+                },
                 {
                     "name": "Training",
                     "enabled": true,

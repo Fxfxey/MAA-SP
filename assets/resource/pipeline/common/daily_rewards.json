@@ -1,0 +1,17 @@
+{
+    "DailyRewardsEntry": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "RunDailyRewards"
+            }
+        }
+    },
+    "__DailyOptRealEstate": {},
+    "__DailyOptGift": {},
+    "__DailyOptRoaming": {},
+    "__DailyOptPass": {},
+    "__DailyOptMail": {},
+    "__DailyOptAchievement": {},
+    "__DailyOptReputation": {}
+}

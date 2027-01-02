@@ -11,8 +11,23 @@
             ],
             "task": [
                 {
-                    "name": "RealEstate",
-                    "enabled": true
+                    "name": "DailyRewards",
+                    "enabled": true,
+                    "option": {
+                        "DailyRealEstate": "Yes",
+                        "RealEstateAutoAssist": "Yes",
+                        "DailyGiftCharacter": "Yes",
+                        "DailyCityRoaming": "Yes",
+                        "DailyDetectivePass": "Yes",
+                        "DetectivePassScope": "Current",
+                        "DailyMailRewards": "Yes",
+                        "DailyAchievementRewards": "Yes",
+                        "DailyReputationCheck": "No"
+                    }
+                },
+                {
+                    "name": "Training",
+                    "enabled": false
                 },
                 {
                     "name": "CoffeeShop",
@@ -21,18 +36,6 @@
                 {
                     "name": "CardGame",
                     "enabled": false
-                },
-                {
-                    "name": "GiftCharacter",
-                    "enabled": true
-                },
-                {
-                    "name": "CityRoaming",
-                    "enabled": true
-                },
-                {
-                    "name": "DetectivePass",
-                    "enabled": true
                 },
                 {
                     "name": "CloseGamePC",

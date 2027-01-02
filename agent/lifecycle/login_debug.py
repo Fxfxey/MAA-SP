@@ -13,6 +13,7 @@ from agent.core.logging_utils import create_logger
 
 _TASKS = {
     "LoginEnterWorld": ("login", "启动游戏"),
+    "DailyRewardsEntry": ("daily_rewards", "日常奖励领取"),
     "RealEstateEntry": ("estate", "地产领取"),
     "CityRoamingEntry": ("roaming", "城中漫游"),
     "DetectivePassEntry": ("pass", "侦探行令"),

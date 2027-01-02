@@ -41,7 +41,7 @@ def test_rewards_only_never_reaches_dispatch_or_other_activities() -> None:
         "CityRoaming",
         "DetectivePass",
     ]
-    assert "tasks/ClaimRewards.json" in _load("interface.json")["import"]
+    assert "tasks/DailyRewards.json" in _load("interface.json")["import"]
     assert _preset()[0]["option"]["RealEstateAutoAssist"] == "No"
     assert _preset()[2]["option"]["DetectivePassScope"] == "Current"
     nodes = {}

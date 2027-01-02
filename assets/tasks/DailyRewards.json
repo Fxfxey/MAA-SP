@@ -1,0 +1,194 @@
+{
+    "task": [
+        {
+            "name": "DailyRewards",
+            "label": "$task.DailyRewards.label",
+            "description": "$task.DailyRewards.description",
+            "entry": "DailyRewardsEntry",
+            "group": [
+                "daily_rewards"
+            ],
+            "controller": [
+                "Win32-Front"
+            ],
+            "option": [
+                "DailyRealEstate",
+                "DailyGiftCharacter",
+                "DailyCityRoaming",
+                "DailyDetectivePass",
+                "DailyMailRewards",
+                "DailyAchievementRewards",
+                "DailyReputationCheck"
+            ]
+        }
+    ],
+    "option": {
+        "DailyRealEstate": {
+            "type": "switch",
+            "label": "$option.DailyRealEstate.label",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {"__DailyOptRealEstate": {"attach": {"Enabled": true}}},
+                    "option": ["RealEstateAutoAssist"]
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {"__DailyOptRealEstate": {"attach": {"Enabled": false}}}
+                }
+            ]
+        },
+        "RealEstateAutoAssist": {
+            "type": "switch",
+            "label": "$option.RealEstateAutoAssist.label",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "RealEstateAssistReportPopup": {
+                            "next": [
+                                "RealEstateClickReportOneKeyAssist",
+                                "RealEstateClickReportClose"
+                            ]
+                        },
+                        "RealEstateAfterClaim": {
+                            "next": [
+                                "RealEstateCheckAssistBadge"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "RealEstateInAssistOverview": {
+                            "next": [
+                                "__RealEstateLeaveOverview"
+                            ]
+                        },
+                        "RealEstateAssistReportPopup": {
+                            "next": [
+                                "RealEstateClickReportClose"
+                            ]
+                        },
+                        "RealEstateAfterClaim": {
+                            "next": [
+                                "RealEstateDone"
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        "DailyGiftCharacter": {
+            "type": "switch",
+            "label": "$option.DailyGiftCharacter.label",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {"__DailyOptGift": {"attach": {"Enabled": true}}}
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {"__DailyOptGift": {"attach": {"Enabled": false}}}
+                }
+            ]
+        },
+        "DailyCityRoaming": {
+            "type": "switch",
+            "label": "$option.DailyCityRoaming.label",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {"__DailyOptRoaming": {"attach": {"Enabled": true}}}
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {"__DailyOptRoaming": {"attach": {"Enabled": false}}}
+                }
+            ]
+        },
+        "DailyDetectivePass": {
+            "type": "switch",
+            "label": "$option.DailyDetectivePass.label",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {"__DailyOptPass": {"attach": {"Enabled": true}}},
+                    "option": ["DetectivePassScope"]
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {"__DailyOptPass": {"attach": {"Enabled": false}}}
+                }
+            ]
+        },
+        "DetectivePassScope": {
+            "type": "select",
+            "label": "$option.DetectivePassScope.label",
+            "default_case": "Current",
+            "cases": [
+                {
+                    "name": "All",
+                    "label": "$option.DetectivePassScope.All",
+                    "pipeline_override": {"DetectivePassSwitchWeekly": {"enabled": true}}
+                },
+                {
+                    "name": "Current",
+                    "label": "$option.DetectivePassScope.Current",
+                    "pipeline_override": {"DetectivePassSwitchWeekly": {"enabled": false}}
+                }
+            ]
+        },
+        "DailyMailRewards": {
+            "type": "switch",
+            "label": "$option.DailyMailRewards.label",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {"__DailyOptMail": {"attach": {"Enabled": true}}}
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {"__DailyOptMail": {"attach": {"Enabled": false}}}
+                }
+            ]
+        },
+        "DailyAchievementRewards": {
+            "type": "switch",
+            "label": "$option.DailyAchievementRewards.label",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {"__DailyOptAchievement": {"attach": {"Enabled": true}}}
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {"__DailyOptAchievement": {"attach": {"Enabled": false}}}
+                }
+            ]
+        },
+        "DailyReputationCheck": {
+            "type": "switch",
+            "label": "$option.DailyReputationCheck.label",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {"__DailyOptReputation": {"attach": {"Enabled": true}}}
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {"__DailyOptReputation": {"attach": {"Enabled": false}}}
+                }
+            ]
+        }
+    }
+}

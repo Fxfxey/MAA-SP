@@ -5,8 +5,19 @@
             "label": "$preset.MailAndAchievements.label",
             "description": "$preset.MailAndAchievements.description",
             "task": [
-                {"name": "MailRewards", "enabled": true},
-                {"name": "AchievementRewards", "enabled": true}
+                {
+                    "name": "DailyRewards",
+                    "enabled": true,
+                    "option": {
+                        "DailyRealEstate": "No",
+                        "DailyGiftCharacter": "No",
+                        "DailyCityRoaming": "No",
+                        "DailyDetectivePass": "No",
+                        "DailyMailRewards": "Yes",
+                        "DailyAchievementRewards": "Yes",
+                        "DailyReputationCheck": "No"
+                    }
+                }
             ]
         }
     ]

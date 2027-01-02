@@ -28,6 +28,7 @@ from agent.lifecycle.window_filter import GAME_WINDOW_TITLES, validate_executabl
 CORE_ACTION_MODULE = "agent.lifecycle.actions"
 ALL_ACTION_MODULES: tuple[str, ...] = (
     "agent.lifecycle.actions",
+    "agent.lifecycle.daily_rewards",
     "agent.lifecycle.daily_status",
     "agent.lifecycle.training_combat",
     "agent.lifecycle.training_run",

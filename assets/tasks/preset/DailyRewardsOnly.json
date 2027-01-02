@@ -6,21 +6,18 @@
             "description": "$preset.DailyRewardsOnly.description",
             "task": [
                 {
-                    "name": "RealEstate",
+                    "name": "DailyRewards",
                     "enabled": true,
                     "option": {
-                        "RealEstateAutoAssist": "No"
-                    }
-                },
-                {
-                    "name": "CityRoaming",
-                    "enabled": true
-                },
-                {
-                    "name": "DetectivePass",
-                    "enabled": true,
-                    "option": {
-                        "DetectivePassScope": "Current"
+                        "DailyRealEstate": "Yes",
+                        "RealEstateAutoAssist": "No",
+                        "DailyGiftCharacter": "No",
+                        "DailyCityRoaming": "Yes",
+                        "DailyDetectivePass": "Yes",
+                        "DetectivePassScope": "Current",
+                        "DailyMailRewards": "Yes",
+                        "DailyAchievementRewards": "Yes",
+                        "DailyReputationCheck": "No"
                     }
                 }
             ]

@@ -122,3 +122,51 @@ def test_training_report_includes_recovery_countdown() -> None:
 
     partial_msg = training_report("120/240", 0)
     assert "预计约 12 小时 0 分钟后回满" in partial_msg
+
+
+def test_daily_rewards_consolidated_and_orchestrator_stops_on_failure() -> None:
+    from types import SimpleNamespace
+
+    from agent.lifecycle.daily_rewards import DAILY_REWARD_STEPS, RunDailyRewards
+
+    interface = _load("assets/interface.json")
+    locale = _load("assets/locales/interface/zh_cn.json")
+    daily = _load("assets/tasks/DailyRewards.json")
+
+    for legacy in (
+        "tasks/RealEstate.json",
+        "tasks/CityRoaming.json",
+        "tasks/DetectivePass.json",
+        "tasks/MailRewards.json",
+        "tasks/AchievementRewards.json",
+        "tasks/ClaimRewards.json",
+        "tasks/RewardInspection.json",
+        "tasks/ReputationStatus.json",
+        "tasks/GiftCharacter.json",
+    ):
+        assert legacy not in interface["import"]
+        assert not (ROOT / "assets" / legacy).exists()
+
+    assert len(daily["task"]) == 1
+    assert daily["task"][0]["name"] == "DailyRewards"
+    assert locale[daily["task"][0]["label"][1:]] == "日常奖励领取"
+
+    # Verify RunDailyRewards skips disabled items and aborts immediately on first failure
+    ran: list[str] = []
+
+    class FakeContext:
+        tasker = SimpleNamespace(stopping=False)
+
+        def get_node_data(self, node_name: str):
+            enabled = node_name in ("__DailyOptRealEstate", "__DailyOptMail", "__DailyOptPass")
+            return {"attach": {"Enabled": enabled}}
+
+        def run_task(self, entry: str):
+            ran.append(entry)
+            succeeded = entry != "DetectivePassEntry"
+            return SimpleNamespace(status=SimpleNamespace(succeeded=succeeded))
+
+    assert len(DAILY_REWARD_STEPS) == 7
+    ok = RunDailyRewards().run(FakeContext(), SimpleNamespace())
+    assert ok is False
+    assert ran == ["RealEstateEntry", "DetectivePassEntry"]
