@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Protocol
 
 from agent.core.logging_utils import create_logger
-from agent.lifecycle.server_profile import DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL
+from agent.lifecycle.server_profile import is_matching_game_executable
 from agent.lifecycle.window_filter import (
     GAME_WINDOW_TITLES,
     WindowCandidate,
@@ -222,10 +222,7 @@ class GameLifecycleManager:
                 raise LifecycleError("存在多个游戏窗口，无法安全确定目标服务器")
             window = matches[0]
             image = self._backend.window_executable(window.hwnd)
-            if image is None or image.resolve() not in {
-                (exe_path.parent / layout).resolve()
-                for layout in (DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL)
-            }:
+            if image is None or not is_matching_game_executable(image, exe_path):
                 raise LifecycleError("无法确认游戏窗口属于所选启动器，请核对服务器及安装目录")
             return window
 

@@ -30,6 +30,14 @@ DIRECT_SHIPPING_REL = (
     / "Win64"
     / "SilverPalaceClient-Win64-Shipping.exe"
 )
+DIRECT_SHIPPING_SHORT_REL = (
+    Path("SilverPalace") / "Binaries" / "Win64" / "SilverPalaceClient-Win64-Shipping.exe"
+)
+GLOBAL_SEPARATE_GAME_DIRS: tuple[str, ...] = (
+    "SilverPalaceGamesGlobal",
+    "Silver Palace Epic",
+    "SilverPalaceLauncherEpic",
+)
 
 
 class ServerRegion(StrEnum):
@@ -43,6 +51,58 @@ SERVER_FOLDER_NAMES: dict[ServerRegion, str] = {
     ServerRegion.CN: "SilverPalaceLauncherCN",
     ServerRegion.GLOBAL: "SilverPalaceLauncherGlobal",
 }
+
+
+def is_global_install_path(path: Path) -> bool:
+    """Return True if path belongs to a Global or Epic launcher/separate game directory."""
+    parts = {part.casefold() for part in path.parts}
+    markers = {
+        SERVER_FOLDER_NAMES[ServerRegion.GLOBAL].casefold(),
+        f"{SERVER_FOLDER_NAMES[ServerRegion.GLOBAL]}.exe".casefold(),
+        *(d.casefold() for d in GLOBAL_SEPARATE_GAME_DIRS),
+    }
+    return bool(parts & markers)
+
+
+def is_cn_install_path(path: Path) -> bool:
+    """Return True if path belongs to a CN launcher/client installation directory."""
+    parts = {part.casefold() for part in path.parts}
+    cn_name = SERVER_FOLDER_NAMES[ServerRegion.CN].casefold()
+    return cn_name in parts or f"{cn_name}.exe" in parts
+
+
+def _has_client_suffix(path: Path) -> bool:
+    """Return True if path ends with one of the known Silver Palace client relative layouts."""
+    if path.name.casefold() not in DIRECT_CLIENT_EXE_NAMES:
+        return False
+    for layout in (DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL, DIRECT_SHIPPING_SHORT_REL):
+        if len(path.parts) >= len(layout.parts):
+            suffix = tuple(p.casefold() for p in path.parts[-len(layout.parts) :])
+            if suffix == tuple(p.casefold() for p in layout.parts):
+                return True
+    return False
+
+
+def is_matching_game_executable(window_exe: Path, launcher_exe: Path) -> bool:
+    """Return True if window_exe belongs to the same server installation as launcher_exe.
+
+    Supports both standard co-located installs and Global installs where the game client
+    lives in a separate directory (e.g. ``SilverPalaceGamesGlobal`` or ``Silver Palace Epic``)
+    outside ``SilverPalaceLauncherGlobal``. Never cross-matches CN and Global.
+    """
+    resolved_win = window_exe.resolve()
+    resolved_launcher = launcher_exe.resolve()
+    same_root_targets = {
+        (resolved_launcher.parent / layout).resolve()
+        for layout in (DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL, DIRECT_SHIPPING_SHORT_REL)
+    }
+    if resolved_win in same_root_targets:
+        return True
+    if is_global_install_path(resolved_launcher):
+        if is_cn_install_path(resolved_win):
+            return False
+        return is_global_install_path(resolved_win) and _has_client_suffix(resolved_win)
+    return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,7 +194,7 @@ def _probe_install_dir(install_dir: Path, profile: ServerProfile) -> dict[str, P
             found["launcher"] = candidate
             break
 
-    for rel_path in (DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL):
+    for rel_path in (DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL, DIRECT_SHIPPING_SHORT_REL):
         candidate = install_dir / rel_path
         if candidate.is_file():
             found["direct_exe"] = candidate
@@ -154,18 +214,24 @@ def discover_server_executables(
     Inspects ``extra_roots`` first before falling back to standard Windows install roots.
     Returns a dictionary containing ``"launcher"`` and/or ``"direct_exe"`` when found.
     """
-    folder_name = SERVER_FOLDER_NAMES[region]
+    folder_names = (
+        (SERVER_FOLDER_NAMES[region], "SilverPalaceLauncherEpic")
+        if region is ServerRegion.GLOBAL
+        else (SERVER_FOLDER_NAMES[region],)
+    )
     profile = DEFAULT_PROFILES[region]
 
     candidate_dirs: list[Path] = []
     for raw_root in extra_roots:
         root = Path(raw_root)
-        candidate_dirs.append(root / folder_name)
+        for folder_name in folder_names:
+            candidate_dirs.append(root / folder_name)
         candidate_dirs.append(root)
 
     if include_default_roots:
         for root in _default_search_roots():
-            candidate_dirs.append(root / folder_name)
+            for folder_name in folder_names:
+                candidate_dirs.append(root / folder_name)
 
     seen: set[Path] = set()
     for install_dir in candidate_dirs:
@@ -178,16 +244,22 @@ def discover_server_executables(
     return {}
 
 
-def resolve_launcher_exe_path(exe_path: Path, region: ServerRegion) -> Path:
-    """Resolve a legacy client path only within its known installation layout."""
-    parts = {part.casefold() for part in exe_path.parts}
-    for other, folder in SERVER_FOLDER_NAMES.items():
-        if other != region and {folder.casefold(), f"{folder}.exe".casefold()} & parts:
-            raise ValueError("程序路径与所选服务器不一致，请检查启动器配置")
+def resolve_launcher_exe_path(
+    exe_path: Path,
+    region: ServerRegion,
+    *,
+    extra_roots: Sequence[Path] = (),
+    include_default_roots: bool = True,
+) -> Path:
+    """Resolve a legacy/separate client path within its known installation layout."""
+    if region is ServerRegion.CN and is_global_install_path(exe_path):
+        raise ValueError("程序路径与所选服务器不一致，请检查启动器配置")
+    if region is ServerRegion.GLOBAL and is_cn_install_path(exe_path):
+        raise ValueError("程序路径与所选服务器不一致，请检查启动器配置")
     if exe_path.name.lower() not in DIRECT_CLIENT_EXE_NAMES:
         return exe_path
 
-    for layout in (DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL):
+    for layout in (DIRECT_BOOTSTRAP_REL, DIRECT_SHIPPING_REL, DIRECT_SHIPPING_SHORT_REL):
         suffix = exe_path.parts[-len(layout.parts) :]
         if tuple(p.casefold() for p in suffix) == tuple(p.casefold() for p in layout.parts):
             root = exe_path.parents[len(layout.parts) - 1]
@@ -195,6 +267,15 @@ def resolve_launcher_exe_path(exe_path: Path, region: ServerRegion) -> Path:
     else:
         raise ValueError("无法从非标准客户端目录确定启动器，请手动配置官方启动器")
     launcher = _probe_install_dir(root, DEFAULT_PROFILES[region]).get("launcher")
+    if launcher is None and region is ServerRegion.GLOBAL and is_global_install_path(exe_path):
+        # Global clients may live in a separate directory (e.g. SilverPalaceGamesGlobal)
+        # while the official launcher is installed in a sibling or standard Global folder.
+        search_roots = [root.parent, *extra_roots]
+        launcher = discover_server_executables(
+            ServerRegion.GLOBAL,
+            extra_roots=search_roots,
+            include_default_roots=include_default_roots,
+        ).get("launcher")
     if launcher is None:
         raise ValueError("未在客户端安装目录找到对应服务器的启动器，请手动配置官方启动器")
     create_logger("maa_sp.server_profile").info("已将旧版客户端路径切换为对应服的官方启动器。")

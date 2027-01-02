@@ -11,6 +11,7 @@ from agent.lifecycle.server_profile import (
     ServerConfigStore,
     ServerRegion,
     discover_server_executables,
+    is_matching_game_executable,
     parse_server_region,
     resolve_launcher_exe_path,
 )
@@ -162,3 +163,47 @@ def test_server_config_store_rejects_non_exe_path(tmp_path: Path) -> None:
     store = ServerConfigStore(tmp_path / "servers.json")
     with pytest.raises(ValueError, match=r"\.exe"):
         store.update_exe_path(ServerRegion.GLOBAL, r"D:\Games\SilverPalace_Global\readme.txt")
+
+
+def test_global_separate_game_directory_resolution_and_window_match(tmp_path: Path) -> None:
+    launcher_dir = tmp_path / "SilverPalaceLauncherGlobal"
+    launcher_dir.mkdir(parents=True)
+    launcher = launcher_dir / "Launcher.exe"
+    launcher.write_bytes(b"MZ")
+
+    separate_game = (
+        tmp_path
+        / "SilverPalaceGamesGlobal"
+        / "Silver Palace"
+        / "SilverPalace"
+        / "Binaries"
+        / "Win64"
+        / "SilverPalaceClient-Win64-Shipping.exe"
+    )
+    separate_game.parent.mkdir(parents=True)
+    separate_game.write_bytes(b"MZ")
+
+    # Resolving a Global separate game path discovers the sibling Global launcher
+    resolved = resolve_launcher_exe_path(
+        separate_game, ServerRegion.GLOBAL, include_default_roots=False
+    )
+    assert resolved == launcher
+
+    # Selecting CN with a SilverPalaceGamesGlobal path is strictly rejected
+    with pytest.raises(ValueError, match="服务器"):
+        resolve_launcher_exe_path(separate_game, ServerRegion.CN, include_default_roots=False)
+
+    # Global launcher accepts game window running from SilverPalaceGamesGlobal
+    assert is_matching_game_executable(separate_game, launcher) is True
+
+    # Global launcher NEVER accepts a CN game window
+    cn_game = (
+        tmp_path
+        / "SilverPalaceLauncherCN"
+        / "Silver Palace"
+        / "SilverPalace"
+        / "Binaries"
+        / "Win64"
+        / "SilverPalaceClient-Win64-Shipping.exe"
+    )
+    assert is_matching_game_executable(cn_game, launcher) is False
