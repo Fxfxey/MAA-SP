@@ -1,6 +1,6 @@
 [project]
 name = "maa-sp"
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4"
 description = "MaaFramework-based daily automation assistant for Silver Palace (PC)"
 readme = "README.md"
 license = { file = "LICENSE" }
