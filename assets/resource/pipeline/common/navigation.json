@@ -200,15 +200,16 @@
             "param": {
                 "template": [
                     "common/close_btn_mask.png",
-                    "common/close_popup_mask.png"
+                    "common/close_popup_mask.png",
+                    "common/close_camera_mask.png"
                 ],
                 "roi": [
-                    700,
+                    680,
                     8,
-                    575,
-                    280
+                    595,
+                    290
                 ],
-                "threshold": 0.78,
+                "threshold": 0.74,
                 "green_mask": true
             }
         },
