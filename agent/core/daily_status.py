@@ -4,7 +4,9 @@
 """Validated readings for the training and reputation screens."""
 
 import re
+from datetime import datetime
 
+from agent.core.daily_ledger import estimate_stamina_recovery
 from agent.core.training_plan import estimate_cost, max_rounds, resolve_target
 
 
@@ -18,6 +20,14 @@ def _counter(text: str) -> tuple[int, int]:
     return current, limit
 
 
+def parse_training_points(text: str) -> int:
+    """Parse current stamina points from an N/240 counter string."""
+    points, limit = _counter(text)
+    if limit != 240:
+        raise ValueError("历练精力上限异常")
+    return points
+
+
 def _training_points(text: str, reserve: int) -> tuple[int, int]:
     points, limit = _counter(text)
     if limit != 240 or type(reserve) is not int or reserve not in (0, 30, 60, 120):
@@ -25,7 +35,14 @@ def _training_points(text: str, reserve: int) -> tuple[int, int]:
     return points, limit
 
 
-def training_report(text: str, reserve: int, budget: int = 240, rounds: int = 8) -> str:
+def training_report(
+    text: str,
+    reserve: int,
+    budget: int = 240,
+    rounds: int = 8,
+    *,
+    now: datetime | None = None,
+) -> str:
     points, limit = _training_points(text, reserve)
     if type(budget) is not int or budget not in range(30, 241, 30):
         raise ValueError("精力规划预算异常")
@@ -41,10 +58,19 @@ def training_report(text: str, reserve: int, budget: int = 240, rounds: int = 8)
         estimates.append(
             f"每次 {target.cost} 点可刷 {count} 次，消耗 {cost} 点，剩余 {points - cost} 点"
         )
+    ref_now = now if now is not None else datetime.now()
+    recovery = estimate_stamina_recovery(points, ref_now, now=ref_now, cap=limit)
+    if recovery.is_full:
+        recovery_note = "当前精力已满。"
+    else:
+        total_minutes = (recovery.seconds_to_full + 59) // 60
+        hours, minutes = divmod(total_minutes, 60)
+        recovery_note = f"预计约 {hours} 小时 {minutes} 分钟后回满。"
     return (
         f"历练精力 {points}/{limit}，预留目标 {reserve} 点，预算 {budget} 点，最多 {rounds} 场。"
         + "。".join(estimates)
         + "。"
+        + recovery_note
     )
 
 
