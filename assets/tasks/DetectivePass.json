@@ -12,6 +12,14 @@
             "controller": [
                 "Win32-Front"
             ]
+        },
+        {
+            "name": "DetectivePassStatus",
+            "label": "$task.DetectivePassStatus.label",
+            "description": "$task.DetectivePassStatus.description",
+            "entry": "DetectivePassRead",
+            "group": ["daily_rewards"],
+            "controller": ["Win32-Front"]
         }
     ],
     "option": {

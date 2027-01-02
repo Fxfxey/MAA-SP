@@ -24,7 +24,7 @@
             "cases": [
                 {
                     "name": "DailyFast",
-                    "option": ["CoffeeShopReserve"],
+                    "option": ["CoffeeShopReserve", "CoffeeShopFastCups"],
                     "label": "$option.CoffeeShopMode.cases.DailyFast.label",
                     "pipeline_override": {
                         "CoffeeShopEntry": {
@@ -85,6 +85,28 @@
                 }
             ],
             "default_case": "One"
+        },
+        "CoffeeShopFastCups": {
+            "type": "select",
+            "label": "$option.CoffeeShopFastCups.label",
+            "default_case": "Cups5",
+            "cases": [
+                {"name": "Cups1", "label": "$option.CoffeeShopFastCups.Cups1", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 1}}}},
+                {"name": "Cups2", "label": "$option.CoffeeShopFastCups.Cups2", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 2}}}},
+                {"name": "Cups3", "label": "$option.CoffeeShopFastCups.Cups3", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 3}}}},
+                {"name": "Cups4", "label": "$option.CoffeeShopFastCups.Cups4", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 4}}}},
+                {"name": "Cups5", "label": "$option.CoffeeShopFastCups.Cups5", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 5}}}},
+                {"name": "Cups6", "label": "$option.CoffeeShopFastCups.Cups6", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 6}}}},
+                {"name": "Cups7", "label": "$option.CoffeeShopFastCups.Cups7", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 7}}}},
+                {"name": "Cups8", "label": "$option.CoffeeShopFastCups.Cups8", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 8}}}},
+                {"name": "Cups9", "label": "$option.CoffeeShopFastCups.Cups9", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 9}}}},
+                {"name": "Cups10", "label": "$option.CoffeeShopFastCups.Cups10", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 10}}}},
+                {"name": "Cups11", "label": "$option.CoffeeShopFastCups.Cups11", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 11}}}},
+                {"name": "Cups12", "label": "$option.CoffeeShopFastCups.Cups12", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 12}}}},
+                {"name": "Cups13", "label": "$option.CoffeeShopFastCups.Cups13", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 13}}}},
+                {"name": "Cups14", "label": "$option.CoffeeShopFastCups.Cups14", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 14}}}},
+                {"name": "Cups15", "label": "$option.CoffeeShopFastCups.Cups15", "pipeline_override": {"CoffeeShopResume": {"attach": {"FastCups": 15}}}}
+            ]
         },
         "CoffeeShopReserve": {
             "type": "select",

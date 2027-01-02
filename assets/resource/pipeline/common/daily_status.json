@@ -1,4 +1,23 @@
 {
+    "DetectivePassRead": {
+        "action": {"type": "Custom", "param": {"custom_action": "ReadDailyStatus"}},
+        "next": ["DetectivePassReport"]
+    },
+    "DetectivePassReport": {},
+    "__PassLevel": {"recognition":"OCR","roi":[22,143,65,44],"expected":["^[1-9][0-9]{0,2}$"]},
+    "__PassFirstReward": {"recognition":"OCR","roi":[134,222,83,48],"expected":["^[1-9][0-9]{0,2}$"]},
+    "__PassXP": {"recognition":"OCR","roi":[82,162,78,30],"expected":["^[0-9]{1,3}[/／]1000$"]},
+    "__PassWeeklyRecord": {"recognition":"OCR","roi":[685,158,165,31],"expected":["^本周经验上限[:：] *[0-9]{1,5}[/／]12000$"]},
+    "__PassWeeklyChronicle": {"recognition":"OCR","roi":[926,158,181,31],"expected":["^本周经验上限[:：] *[0-9]{1,5}[/／]12000$"]},
+    "WeeklyRead": {
+        "action": {"type": "Custom", "param": {"custom_action": "ReadDailyStatus"}},
+        "next": ["WeeklyReport"]
+    },
+    "WeeklyReport": {},
+    "__WeeklyTitle": {"recognition":"OCR","roi":[55,24,140,35],"expected":["^(永恒与瞬息|告别与焚毁)$"]},
+    "__WeeklyTier": {"recognition":"OCR","roi":[954,60,185,42],"expected":["^(永恒与瞬息|告别与焚毁)[·•.・]?[一二三四五六]阶$"]},
+    "__WeeklyCounter": {"recognition":"OCR","roi":[12,65,190,30],"expected":["^本周可收取奖励次数[:：] *[0-3] *[/／] *3$"]},
+    "__WeeklyCost": {"recognition":"OCR","roi":[1133,601,35,39],"expected":["^60$"]},
     "ReputationEntry": {
         "next": [
             "ReputationRead",

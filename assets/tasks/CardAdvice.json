@@ -5,8 +5,98 @@
             "label": "$task.CardAdvice.label",
             "description": "$task.CardAdvice.description",
             "entry": "CardAdviceEntry",
-            "group": ["city_trends"],
-            "controller": ["Win32-Front"]
+            "group": [
+                "city_trends"
+            ],
+            "controller": [
+                "Win32-Front"
+            ],
+            "option": [
+                "CardAdviceDisplay",
+                "CardAdviceCount"
+            ]
         }
-    ]
+    ],
+    "option": {
+        "CardAdviceDisplay": {
+            "type": "select",
+            "label": "$option.CardAdviceDisplay",
+            "default_case": "Caseslot",
+            "cases": [
+                {
+                    "name": "Caseslot",
+                    "label": "$option.CardAdviceDisplay.slot",
+                    "pipeline_override": {
+                        "CardAdviceEntry": {
+                            "attach": {
+                                "Display": "slot"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Casecard",
+                    "label": "$option.CardAdviceDisplay.card",
+                    "pipeline_override": {
+                        "CardAdviceEntry": {
+                            "attach": {
+                                "Display": "card"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Caserank",
+                    "label": "$option.CardAdviceDisplay.rank",
+                    "pipeline_override": {
+                        "CardAdviceEntry": {
+                            "attach": {
+                                "Display": "rank"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Caseboth",
+                    "label": "$option.CardAdviceDisplay.both",
+                    "pipeline_override": {
+                        "CardAdviceEntry": {
+                            "attach": {
+                                "Display": "both"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "CardAdviceCount": {
+            "type": "select",
+            "label": "$option.CardAdviceCount",
+            "default_case": "Case1",
+            "cases": [
+                {
+                    "name": "Case1",
+                    "label": "$option.CardAdviceCount.1",
+                    "pipeline_override": {
+                        "__CardAdviceShow": {
+                            "attach": {
+                                "Count": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Case3",
+                    "label": "$option.CardAdviceCount.3",
+                    "pipeline_override": {
+                        "__CardAdviceShow": {
+                            "attach": {
+                                "Count": 3
+                            }
+                        }
+                    }
+                }
+            ]
+        }
+    }
 }

@@ -56,6 +56,8 @@ SOFTWARE.
 
 ## 4. ok-sp
 
+Pass experience checks adapted on 2027-01-01 from [pass_xp.py](https://github.com/Xicheng-Z/ok-sp/blob/1ca0b56106d534730f532a860d946abcbc365ef4/src/daily_flow/modules/pass_xp.py) for MaaFramework OCR and two-frame verification. See LICENSE for AGPL-3.0 terms.
+
 - Repository: https://github.com/Xicheng-Z/ok-sp
 - Fixed commit: `1ca0b56106d534730f532a860d946abcbc365ef4`
 - License: GNU Affero General Public License v3.0 (AGPL-3.0)
@@ -69,7 +71,11 @@ SOFTWARE.
 - Fixed commit: `2d90dbd6e7d81157116fec677258b9b6ef28e624`
 - License: MIT License
 - Copyright: Copyright (c) 2026 SVHP contributors
-- Adapted on 2026-12-31 from src/svhp/tasks/stamina.py (combat progress and main carry / rotation sequences). MAA-SP validates each step through its own controller.
+- Adapted recommendation display from src/svhp/activities/redvine/solver.py at 2ba77e02a28da9f3ffb705871c0adb0e8d9a7c01 on 2027-01-01 for MXU.
+- Adapted selection synchronization from src/svhp/activities/redvine/runner.py at 2ba77e02a28da9f3ffb705871c0adb0e8d9a7c01 on 2027-01-01. Each toggle requires visual confirmation.
+- Adapted the shop speed-label filter from src/svhp/activities/redvine/vision.py at 2ba77e02a28da9f3ffb705871c0adb0e8d9a7c01 on 2027-01-01. Ambiguous balances are rejected.
+- Adapted the weekly counter from the same fixed stamina.py on 2027-01-01 for read-only weekly reports.
+- Adapted on 2026-12-31 from src/svhp/tasks/stamina.py (combat progress, main carry / rotation sequences, stage selection and bright reward detection). MAA-SP validates each step through its own controller.
 
 ```text
 MIT License

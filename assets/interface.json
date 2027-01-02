@@ -84,6 +84,7 @@
         "tasks/TrainingStatus.json",
         "tasks/TrainingSelect.json",
         "tasks/TrainingCombat.json",
+        "tasks/TrainingRun.json",
         "tasks/ClaimRewards.json",
         "tasks/MailRewards.json",
         "tasks/AchievementRewards.json",
