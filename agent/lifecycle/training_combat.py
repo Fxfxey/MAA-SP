@@ -1,6 +1,6 @@
 # SilverRoutine, MIT, Copyright (c) 2026 SVHP contributors. See THIRD_PARTY_LICENSES.md.
 # ok-sp, AGPL-3.0, commit 1ca0b56106d534730f532a860d946abcbc365ef4. See THIRD_PARTY_LICENSES.md.
-# Adapted 2027-01-02: SilverRoutine burst combo & Q-grace + ok-sp any_ultimate/any_skill.
+# Adapted 2027-01-02: SilverRoutine live combat detection/burst loop + ok-sp any_ultimate/any_skill.
 """Run one training battle through the MaaFramework controller."""
 
 from __future__ import annotations
@@ -27,28 +27,42 @@ from agent.core.training_combat import (
 # Grace window after casting Q ultimate when HUD is temporarily hidden by cutscene.
 Q_GRACE_SECONDS = 6.0
 # Minimum cooldown before recasting Q/E if icon stays bright.
-SKILL_RECAST_SECONDS = 2.8
+Q_RECAST_SECONDS = 8.0
+SKILL_RECAST_SECONDS = 3.0
 # Attack burst cadence (seconds between left clicks).
 ATTACK_BURST_INTERVAL = 0.12
 
 
 def observe_battle(context, image: np.ndarray, frame_1080p: np.ndarray | None = None):
+    """Inspect a 720p (+ optional 1080p) frame using SilverRoutine-aligned live combat signals."""
+
     def recognize(name: str):
         detail = context.run_recognition(name, image)
         return detail if detail and detail.hit else None
 
     if recognize("__TrainingCombatRewardTitle") or recognize("__SceneWorldHud"):
         return BattleObservation(BattlePhase.CANCELLED)
+
     objective = recognize("__TrainingCombatObjective")
-    if not objective or not objective.best_result or objective.best_result.score < 0.9:
-        return BattleObservation(BattlePhase.UNKNOWN)
-    progress = parse_combat_progress(objective.best_result.text)
-    if not progress:
-        return BattleObservation(BattlePhase.UNKNOWN)
-    defeated, total = progress
-    if defeated == total:
-        return BattleObservation(BattlePhase.WON, progress=progress)
-    if not (recognize("__TrainingCombatTimer") and recognize("__TrainingCombatSkillKey")):
+    progress = None
+    if objective and objective.best_result and objective.best_result.score >= 0.70:
+        progress = parse_combat_progress(objective.best_result.text)
+        if progress is not None:
+            defeated, total = progress
+            if defeated == total:
+                return BattleObservation(BattlePhase.WON, progress=progress)
+
+    has_timer = bool(recognize("__TrainingCombatTimer"))
+    has_hints = bool(recognize("__TrainingCombatHints"))
+    has_skill_key = bool(recognize("__TrainingCombatSkillKey"))
+
+    # Confirm active combat if:
+    # 1) Objective progress + (timer / right-side hints / skill key), OR
+    # 2) Both timer and right-side combat hints (covers boss stages without X/Y counter).
+    in_combat = (progress is not None and (has_timer or has_hints or has_skill_key)) or (
+        has_timer and has_hints
+    )
+    if not in_combat:
         return BattleObservation(BattlePhase.UNKNOWN)
 
     q_tpl = bool(recognize("__TrainingCombatUltimateReady"))
@@ -107,12 +121,13 @@ def fight(context, adapter: MaaControllerAdapter, combat: TrainingCombat, log) -
     total = None
     completed = False
     cancelled_streak = 0
-    timer = None
+    burst_count = 0
+    prev_image = None
 
     while time.monotonic() < deadline:
         now = time.monotonic()
         in_q_grace = last_q_at is not None and (now - last_q_at) < Q_GRACE_SECONDS
-        timeout_limit = last_active + (12.0 if in_q_grace else 8.0)
+        timeout_limit = last_active + (12.0 if in_q_grace else 10.0)
         if now >= timeout_limit or tasker.stopping:
             break
 
@@ -134,18 +149,19 @@ def fight(context, adapter: MaaControllerAdapter, combat: TrainingCombat, log) -
                 continue
             break
         cancelled_streak = 0
-        if observation.phase is BattlePhase.UNKNOWN or now - captured > 0.8:
+
+        if observation.phase is BattlePhase.UNKNOWN or now - captured > 1.2:
             combat.interrupt()
             if completed:
                 break
             adapter.sleep(0.08 if not in_q_grace else 0.25)
             continue
 
-        assert observation.progress is not None
-        if total is None:
-            total = observation.progress[1]
-        if observation.progress[1] != total:
-            break
+        if observation.progress is not None:
+            if total is None:
+                total = observation.progress[1]
+            if observation.progress[1] != total:
+                break
         if observation.phase is BattlePhase.WON:
             if not engaged:
                 break
@@ -158,24 +174,24 @@ def fight(context, adapter: MaaControllerAdapter, combat: TrainingCombat, log) -
         if completed:
             break
 
-        # A frozen timer cannot authorise another input.
-        digits = image[111:126, 622:678]
-        if timer is not None and cv2.absdiff(digits, timer).mean() < 1:
+        # Reject completely frozen/identical frames (e.g. stalled capture or pause screen).
+        if prev_image is not None and cv2.absdiff(image, prev_image).mean() < 0.2:
             combat.interrupt()
-            adapter.sleep(0.04)
+            adapter.sleep(0.05)
             continue
-        timer = digits.copy()
+        prev_image = image
+
         last_active = now
 
         # Allow Q/E recast in Current mode once cooldown has elapsed.
-        if last_q_at is not None and (now - last_q_at) >= SKILL_RECAST_SECONDS:
+        if last_q_at is not None and (now - last_q_at) >= Q_RECAST_SECONDS:
             combat.rearm_skill(BattleAction.ULTIMATE)
         if last_e_at is not None and (now - last_e_at) >= SKILL_RECAST_SECONDS:
             combat.rearm_skill(BattleAction.SKILL)
 
         # Suppress immediate duplicate Q/E recast while cooldown animation settles.
         q_ready = observation.q_ready and (
-            last_q_at is None or (now - last_q_at) >= SKILL_RECAST_SECONDS
+            last_q_at is None or (now - last_q_at) >= Q_RECAST_SECONDS
         )
         e_ready = observation.e_ready and (
             last_e_at is None or (now - last_e_at) >= SKILL_RECAST_SECONDS
@@ -209,9 +225,21 @@ def fight(context, adapter: MaaControllerAdapter, combat: TrainingCombat, log) -
             last_e_at = time.monotonic()
             adapter.sleep(0.14)
         elif action is BattleAction.ATTACK:
-            # Smooth 3-hit burst per confirmed HUD cycle (SilverRoutine pacing).
-            _attack_burst(adapter, tasker, 3)
-            adapter.sleep(0.06)
+            _attack_burst(adapter, tasker, 4)
+            burst_count += 1
+            # SilverRoutine periodic skill fallback for Current mode across all characters.
+            if combat.slot == 0 and not tasker.stopping:
+                if burst_count % 2 == 0 and (
+                    last_e_at is None or (time.monotonic() - last_e_at) >= SKILL_RECAST_SECONDS
+                ):
+                    adapter.click_key(ord("E"))
+                    last_e_at = time.monotonic()
+                elif burst_count % 5 == 0 and (
+                    last_q_at is None or (time.monotonic() - last_q_at) >= Q_RECAST_SECONDS
+                ):
+                    adapter.click_key(ord("Q"))
+                    last_q_at = time.monotonic()
+            adapter.sleep(0.05)
         else:
             break
 

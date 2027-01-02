@@ -436,17 +436,27 @@ class Exercise:
         combat = TrainingCombat(self.mode, self.lock)
         self.navigate()
         balance = self.select(tier)
-        if not self.target.cost <= balance <= 240:
-            raise TrainingStopped("精力不足或读数异常")
-        rounds = max_rounds(
-            target=self.target,
-            stamina=balance,
-            reserve=reserve,
-            budget=limit * self.target.cost,
-            round_limit=max(1, limit),
-        )
-        if not rounds:
-            raise TrainingStopped("可用精力不足，已保留预留值")
+        if not 0 <= balance <= 240:
+            raise TrainingStopped("精力读数异常")
+        if limit == 0:
+            rounds = 1
+        else:
+            rounds = max_rounds(
+                target=self.target,
+                stamina=balance,
+                reserve=reserve,
+                budget=limit * self.target.cost,
+                round_limit=limit,
+            )
+            if not rounds:
+                LOG.info(
+                    "当前精力 %d/240（预留 %d 点），不足「%s」单次消耗 %d 点，正常结束。",
+                    balance,
+                    reserve,
+                    self.target.name,
+                    self.target.cost,
+                )
+                return
         LOG.info(
             "开始一条龙历练：%s·%s，预计 %d 场，当前精力 %d，预留 %d",
             self.target.category,

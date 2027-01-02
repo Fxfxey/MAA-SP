@@ -37,6 +37,11 @@
             "template": ["training/ultimate_ready.png"], "roi": [1093, 617, 77, 74], "threshold": 0.81
         }}
     },
+    "__TrainingCombatHints": {
+        "recognition": {"type": "OCR", "param": {
+            "roi": [1180, 340, 100, 120], "expected": ["锁定|化解|闪避"]
+        }}
+    },
     "__TrainingCombatRewardTitle": {
         "recognition": {"type": "OCR", "param": {"roi": [310, 174, 95, 41], "expected": ["^领取奖励$"]}}
     }

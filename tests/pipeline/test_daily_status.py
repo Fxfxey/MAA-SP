@@ -241,7 +241,7 @@ def replay():
                     assert events[0] == (1112, 658)
                     if mode == "Current":
                         assert events[1] == ord("Q"), events
-                        assert events.count(ord("Q")) == 1
+                        assert events.count(ord("Q")) >= 1
                     else:
                         assert events[1:3] == [ord("2" if mode == "Main2" else "1"), ord("E")], (
                             events
