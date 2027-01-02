@@ -170,3 +170,13 @@ def test_daily_rewards_consolidated_and_orchestrator_stops_on_failure() -> None:
     ok = RunDailyRewards().run(FakeContext(), SimpleNamespace())
     assert ok is False
     assert ran == ["RealEstateEntry", "DetectivePassEntry"]
+
+
+def test_training_targets_have_accurate_scroll_axis_and_card_layout() -> None:
+    for target in TARGETS:
+        if target.category in ("行装整顿", "重案回顾"):
+            assert target.scroll_axis == "horizontal", target.name
+            assert target.tall_card is True, target.name
+        else:
+            assert target.scroll_axis == "vertical", target.name
+            assert target.tall_card is False, target.name

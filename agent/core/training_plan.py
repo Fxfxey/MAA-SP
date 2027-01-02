@@ -13,6 +13,8 @@ class TrainingTarget:
     category: str
     cost: int = 30
     direct_stage_page: bool = False
+    scroll_axis: str = "vertical"  # "vertical" (wide cards) | "horizontal" (tall cards)
+    tall_card: bool = False
 
 
 TARGETS: tuple[TrainingTarget, ...] = (
@@ -26,22 +28,22 @@ TARGETS: tuple[TrainingTarget, ...] = (
     TrainingTarget("辐射实验", "潜质探索"),
     TrainingTarget("纯化实验", "潜质探索"),
     TrainingTarget("腐化实验", "潜质探索"),
-    TrainingTarget("狼王的狩猎", "行装整顿"),
-    TrainingTarget("督察的管制", "行装整顿"),
-    TrainingTarget("乱党的骚动", "行装整顿"),
-    TrainingTarget("滚石的炮火", "行装整顿"),
-    TrainingTarget("异国的挑战", "行装整顿"),
-    TrainingTarget("骑士的决斗", "行装整顿"),
-    TrainingTarget("飞驰的灯影", "行装整顿"),
-    TrainingTarget("逃犯的计谋", "行装整顿"),
+    TrainingTarget("狼王的狩猎", "行装整顿", scroll_axis="horizontal", tall_card=True),
+    TrainingTarget("督察的管制", "行装整顿", scroll_axis="horizontal", tall_card=True),
+    TrainingTarget("乱党的骚动", "行装整顿", scroll_axis="horizontal", tall_card=True),
+    TrainingTarget("滚石的炮火", "行装整顿", scroll_axis="horizontal", tall_card=True),
+    TrainingTarget("异国的挑战", "行装整顿", scroll_axis="horizontal", tall_card=True),
+    TrainingTarget("骑士的决斗", "行装整顿", scroll_axis="horizontal", tall_card=True),
+    TrainingTarget("飞驰的灯影", "行装整顿", scroll_axis="horizontal", tall_card=True),
+    TrainingTarget("逃犯的计谋", "行装整顿", scroll_axis="horizontal", tall_card=True),
     TrainingTarget("英雄的道路", "手法积累"),
     TrainingTarget("护卫的刚韧", "手法积累"),
     TrainingTarget("凶手的执意", "手法积累"),
     TrainingTarget("亡者的谕示", "手法积累"),
     TrainingTarget("救星的援手", "手法积累"),
     TrainingTarget("证人的裁决", "手法积累"),
-    TrainingTarget("永恒与瞬息", "重案回顾", 60, True),
-    TrainingTarget("告别与焚毁", "重案回顾", 60, True),
+    TrainingTarget("永恒与瞬息", "重案回顾", 60, True, scroll_axis="horizontal", tall_card=True),
+    TrainingTarget("告别与焚毁", "重案回顾", 60, True, scroll_axis="horizontal", tall_card=True),
 )
 
 TARGET_BY_NAME = {target.name: target for target in TARGETS}

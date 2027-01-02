@@ -18,7 +18,7 @@ from agent.core.controller_io import ControlStopped, MaaControllerAdapter
 from agent.core.logging_utils import create_logger
 from agent.core.safety_guard import RiskCategory, SafetyRedlineError, assert_no_risk_signal
 from agent.core.training_combat import TrainingCombat
-from agent.core.training_plan import max_rounds, resolve_target
+from agent.core.training_plan import TARGETS, max_rounds, resolve_target
 from agent.core.training_reward import find_reward_glow, read_levels, single_selected
 from agent.lifecycle.training_combat import fight, option
 
@@ -157,10 +157,48 @@ class Exercise:
         self.approach(False)
         self.io.click_key(ord("F"))
 
+    def _swipe_cards(self, *, reverse: bool = False) -> None:
+        """Scroll the right-side training card list along the category's real scroll axis."""
+        if self.target.scroll_axis == "horizontal":
+            if reverse:
+                self.io.swipe_1080p(780, 560, 1480, 560, duration_ms=380)
+            else:
+                self.io.swipe_1080p(1480, 560, 880, 560, duration_ms=380)
+        elif reverse:
+            self.io.swipe_1080p(1080, 420, 1080, 820, duration_ms=360)
+        else:
+            self.io.swipe_1080p(1080, 760, 1080, 480, duration_ms=360)
+        self.io.sleep(0.35)
+
+    def _find_card_with_scroll(self, stage_regex: str) -> tuple[str, tuple[int, int, int, int]]:
+        """Find target card on current screen first, then scroll gently forward and reverse."""
+        roi = [365, 195, 900, 515]
+        # 1. Check current view first without any scrolling.
+        hit = self.find_ocr(self.capture(), "__RunCard", stage_regex, roi)
+        if hit is not None:
+            return hit
+        # 2. Gentle forward scroll (down for vertical, right for horizontal).
+        forward_steps = 4 if self.target.scroll_axis == "horizontal" else 3
+        for _ in range(forward_steps):
+            self._swipe_cards(reverse=False)
+            hit = self.find_ocr(self.capture(), "__RunCard", stage_regex, roi)
+            if hit is not None:
+                return hit
+        # 3. Reverse scroll back toward the beginning in case list started scrolled past target.
+        for _ in range(forward_steps + 1):
+            self._swipe_cards(reverse=True)
+            hit = self.find_ocr(self.capture(), "__RunCard", stage_regex, roi)
+            if hit is not None:
+                return hit
+        raise TrainingStopped(f"未在「{self.target.category}」找到关卡「{self.target.name}」")
+
     def _navigate_any_target(self) -> None:
         """General end-to-end navigation for all 5 training categories and 26 stages."""
         cat_regex = f"^{re.escape(self.target.category)}$"
         stage_regex = re.escape(self.target.name)
+        category_stages_regex = "|".join(
+            re.escape(t.name) for t in TARGETS if t.category == self.target.category
+        )
 
         cat_hit = self.wait(
             f"分类「{self.target.category}」",
@@ -169,30 +207,27 @@ class Exercise:
         )
         cx, cy = _box_center_1080p(cat_hit[1])
         self.io.click_1080p(cx, cy)
-        self.wait("历练列表刷新", lambda im: self.read(im, "__CityRoamingTrainingTitle"), timeout=6)
+        # Wait until right-side cards actually switch to this category before searching/scrolling.
+        self.wait(
+            f"「{self.target.category}」卡片列表",
+            lambda im: self.find_ocr(im, "__RunCard", category_stages_regex, [365, 195, 900, 515]),
+            timeout=8,
+        )
 
-        card_hit = None
-        for attempt in range(3):
-            image = self.capture()
-            card_hit = self.find_ocr(image, "__RunCard", stage_regex, [365, 195, 900, 515])
-            if card_hit is not None:
-                break
-            if attempt < 2:
-                self.io.swipe_1080p(1080, 840, 1080, 390, duration_ms=350)
-                self.wait(
-                    "滑动后列表稳定",
-                    lambda im: self.read(im, "__CityRoamingTrainingTitle"),
-                    timeout=4,
-                )
-        if card_hit is None:
-            raise TrainingStopped(f"未在「{self.target.category}」找到关卡「{self.target.name}」")
-
+        card_hit = self._find_card_with_scroll(stage_regex)
         tx, ty, _tw, _th = card_hit[1]
-        go_x = max(365, tx - 80)
-        go_y = max(195, ty)
-        go_w = min(320, 1270 - go_x)
-        go_roi = [go_x, go_y, go_w, 140]
-        latest_card = self.verify_fresh([(go_x, go_y, go_x + go_w, min(715, go_y + 140))])
+        if self.target.tall_card:
+            go_x = max(365, tx - 25)
+            go_y = 515
+            go_w = min(200, 1270 - go_x)
+            go_h = 75
+        else:
+            go_x = max(365, tx - 80)
+            go_y = max(195, ty)
+            go_w = min(280, 1270 - go_x)
+            go_h = 140
+        go_roi = [go_x, go_y, go_w, go_h]
+        latest_card = self.verify_fresh([(go_x, go_y, go_x + go_w, min(715, go_y + go_h))])
         go_hit = self.find_ocr(latest_card, "__RunGo", "^前往$", go_roi)
         if go_hit is None:
             raise TrainingStopped(f"未在「{self.target.name}」卡片内确认「前往」按钮")
