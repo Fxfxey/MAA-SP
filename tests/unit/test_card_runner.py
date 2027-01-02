@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
+import pytest
 
 from agent.card_game.action import (
     CardGameRunLoopAction,
@@ -14,6 +16,7 @@ from agent.card_game.action import (
     resolve_card_action_options,
 )
 from agent.card_game.advise import KnowerState
+from agent.card_game.market import ShopOffer
 from agent.card_game.recog import (
     CARD_WIDTH,
     classify_suit_patch,
@@ -30,6 +33,8 @@ from agent.card_game.runner import (
     OPP_SCORE_ROI,
     CardGameRunner,
 )
+from agent.card_game.selection import select_cards
+from agent.card_game.shop_reading import read_clues, read_price
 
 # Representative BGR colors for Silver Palace suit icons (M=gold, R=rose, S=blue snow, F=green)
 SUIT_BGR: dict[str, tuple[int, int, int]] = {
@@ -331,17 +336,17 @@ def test_runner_plays_hand_grows_kuxiu_and_shops_lager(tmp_path: Path) -> None:
     ranks = ["A", "K", "Q", "J", "10"]
     roi_ranks = {slot.rank_roi: rk for slot, rk in zip(slots, ranks, strict=True)}
 
-    frames = [hand_frame, _blank_1080p(), _blank_1080p()]
-    phase = {"i": 0}
+    raised = [_make_hand_frame(["M"] * 5, raised_indices=set(range(1, n + 1))) for n in range(1, 6)]
+    for slot, rank in zip(detect_card_slots(raised[-1]), ranks, strict=True):
+        roi_ranks[slot.rank_roi] = rank
+    frames = [hand_frame, *raised, _blank_1080p(), _blank_1080p()]
     ctrl = FakeController(frames, tmp_path)
 
     def ocr(_frame: np.ndarray, roi: tuple[int, int, int, int]) -> list[str]:
         if roi == FULL_SCREEN_ROI:
-            cur = phase["i"]
-            phase["i"] += 1
-            if cur == 0:
+            if FIXED_BUTTONS_1080P["出牌"] not in ctrl.clicks:
                 return ["回合1/14", "出牌3", "弃牌3", "对方"]
-            if cur == 1:
+            if FIXED_BUTTONS_1080P["胜利跳过"] not in ctrl.clicks:
                 return ["胜利奖励", "秘密线索"]
             return ["桌边服务", "知情者1/6", "下一回合"]
         if roi == MY_SCORE_ROI:
@@ -349,7 +354,7 @@ def test_runner_plays_hand_grows_kuxiu_and_shops_lager(tmp_path: Path) -> None:
         if roi == OPP_SCORE_ROI:
             return ["500"]
         if roi == MONEY_ROI:
-            return ["12"]
+            return ["9" if (857, 476) in ctrl.clicks else "12"]
         if roi in roi_ranks:
             return [roi_ranks[roi]]
         # Shop slot 0 at (857, 476)
@@ -476,3 +481,144 @@ def test_custom_action_options_ocr_bridge_and_no_global_controller_cache() -> No
     failing_ctx.tasker = SimpleNamespace(controller=FailingScreencapController(), stopping=False)
     res_err = action.run(failing_ctx, argv)  # type: ignore[arg-type]
     assert res_err.success is False
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected"),
+    [
+        (["2.0x", "12"], 12),
+        (["1.0× 秘密线索：３６"], 36),
+        (["线索", "0"], 0),
+        (["2.0x"], None),
+        (["2", "12"], None),
+        (["12/30"], None),
+        (["3.5"], None),
+    ],
+)
+def test_shop_clues_exclude_speed_and_conflicting_numbers(lines, expected):
+    assert read_clues(lines) == expected
+    assert read_price(lines) is None
+
+
+@pytest.mark.parametrize("after", [["12"], ["8"], ["9", "3"], []])
+def test_shop_does_not_repeat_purchase_or_upgrade_without_receipt(tmp_path, monkeypatch, after):
+    ctrl = FakeController([_blank_1080p()], tmp_path)
+
+    def ocr(frame, roi):
+        if roi == FULL_SCREEN_ROI:
+            return ["桌边服务", "下一回合", "知情者0/6"]
+        if roi == MONEY_ROI:
+            return after if ctrl.clicks else ["2.0x", "12"]
+        return []
+
+    clock = iter(range(20))
+    runner = CardGameRunner(ctrl, ocr, monotonic_fn=lambda: next(clock), sleep_fn=lambda _: None)
+    offer = ShopOffer("同心拉格", 3, position=(857, 476))
+    monkeypatch.setattr(runner, "_read_shop_offers", lambda frame: [offer])
+    result = runner.step_once()
+    assert result and result.stop_reason == "shop_unconfirmed"
+    assert ctrl.clicks == [(857, 476)]
+    assert not runner.state.levels
+
+
+@pytest.mark.parametrize(
+    ("number", "expected"), [(48, "KS KF JR JS TR 8S 7F 5F"), (71, "AF QR QF TR 9R 6M 6F 5S")]
+)
+def test_automatic_hand_survives_controller_scaling(number, expected):
+    capture = Path(__file__).resolve().parents[2] / f"docs/captures/cap_{number:03}.png"
+    if not capture.is_file():
+        pytest.skip("Local Redvine captures required")
+    frame = cv2.imdecode(np.frombuffer(capture.read_bytes(), dtype=np.uint8), 1)
+    small = cv2.resize(frame, (1280, 720), interpolation=cv2.INTER_AREA)
+    scaled = cv2.resize(small, (1920, 1080), interpolation=cv2.INTER_CUBIC)
+    for image in [frame, scaled]:
+        hand = recognize_hand_with_ocr(image, lambda *_: [])
+        assert [item.card.code if item.card else None for item in hand] == expected.split()
+
+
+@pytest.mark.parametrize("stalled", [False, True])
+def test_selection_preserves_requested_cards_and_stops_on_missing_receipt(tmp_path, stalled):
+    suits = ["M", "R", "S"]
+    before = _make_hand_frame(suits, raised_indices={1, 2})
+    after = _make_hand_frame(suits, raised_indices={2})
+    final = _make_hand_frame(suits, raised_indices={2, 3})
+    ctrl = FakeController([before] if stalled else [after, final], tmp_path)
+
+    def read(frame, roi):
+        return ["A"]
+
+    cards = recognize_hand_with_ocr(before, read)
+    clock = iter(range(20))
+    ok, _ = select_cards(
+        ctrl, read, cards, (2, 3), before, lambda: next(clock), lambda _: None, lambda _: True
+    )
+    assert ok is not stalled
+    assert [x for x, y in ctrl.clicks] == ([555] if stalled else [555, 775])
+
+
+@pytest.mark.parametrize("balance", [["2.0x"], ["23"]])
+def test_unreadable_shop_never_spends_or_refreshes(tmp_path, balance):
+    ctrl = FakeController([_blank_1080p()], tmp_path)
+
+    def read(frame, roi):
+        if roi == FULL_SCREEN_ROI:
+            return ["桌边服务", "下一回合", "更换"]
+        if roi == MONEY_ROI:
+            return balance
+        return []
+
+    result = CardGameRunner(ctrl, read).step_once()
+    assert result and not result.ok
+    assert not ctrl.clicks
+
+
+@pytest.mark.parametrize("interrupt", ["暂停中", "空闲行程补充", "静帧"])
+def test_turn_receipt_gates_every_click(tmp_path, interrupt):
+    frames = [_make_hand_frame(["M"] * 5, raised_indices=set(range(1, n + 1))) for n in range(6)]
+    ctrl = FakeController(frames, tmp_path)
+    ranks = {
+        slot.rank_roi: rank
+        for image in frames
+        for slot, rank in zip(detect_card_slots(image), ["A", "K", "Q", "J", "10"], strict=True)
+    }
+
+    def read(frame, roi):
+        if roi == FULL_SCREEN_ROI:
+            lines = ["回合1/14", "出牌(3)", "弃牌(3)", "对方"]
+            if ctrl.clicks and interrupt != "静帧":
+                lines.extend([interrupt, "取消"])
+            return lines
+        if roi == MY_SCORE_ROI:
+            return ["0"]
+        if roi == OPP_SCORE_ROI:
+            return ["500"]
+        return [ranks[roi]] if roi in ranks else []
+
+    clock = iter(range(100))
+    runner = CardGameRunner(ctrl, read, sleep_fn=lambda _: None, monotonic_fn=lambda: next(clock))
+    result = runner.step_once()
+    assert result
+    assert runner.state.plays_left == 3 and not runner.state.seen_cards
+    if interrupt == "静帧":
+        assert result.stop_reason == "turn_unconfirmed"
+        assert ctrl.clicks.count(FIXED_BUTTONS_1080P["出牌"]) == 1
+    elif interrupt == "暂停中":
+        assert len(ctrl.clicks) == 1 and result.stop_reason == "selection_unconfirmed"
+    else:
+        assert len(ctrl.clicks) == 2 and ctrl.clicks[-1] == FIXED_BUTTONS_1080P["取消"]
+
+
+@pytest.mark.parametrize(("name", "slots"), [("未知商品", "0/6"), ("节俭", "6/6")])
+def test_unknown_goods_or_conflicting_capacity_block_refresh(tmp_path, monkeypatch, name, slots):
+    ctrl = FakeController([_blank_1080p()], tmp_path)
+
+    def read(frame, roi):
+        return (
+            ["桌边服务", "下一回合", "更换", "知情者" + slots] if roi == FULL_SCREEN_ROI else ["25"]
+        )
+
+    runner = CardGameRunner(ctrl, read)
+    monkeypatch.setattr(runner, "_read_shop_offers", lambda frame: [ShopOffer(name, 3)])
+    result = runner.step_once()
+    assert result and not result.ok
+    assert not ctrl.clicks

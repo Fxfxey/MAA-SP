@@ -66,13 +66,17 @@ def test_mxu_options_are_independent_and_default_to_one_claim():
             data = case["pipeline_override"] | reserve["pipeline_override"]
             ctx = SimpleNamespace(get_node_data=data.get)
             args = SimpleNamespace(custom_action_param="null")
-            assert _resolve_options(ctx, args) == ("fast", limit, points, 25.0)
+            assert _resolve_options(ctx, args) == ("fast", limit, points, 25.0, 5)
     assert _resolve_options(SimpleNamespace(get_node_data=lambda _: None), args)[1] == 1
 
 
 @pytest.mark.parametrize(
     "params",
     [
+        {"FastCups": True},
+        {"FastCups": 0},
+        {"FastCups": 16},
+        {"FastCups": 1.5},
         {"MaxClaims": True},
         {"MaxClaims": 1.5},
         {"MaxClaims": -1},

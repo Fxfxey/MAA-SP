@@ -256,6 +256,13 @@ def classify_suit_patch(patch_bgr: np.ndarray) -> SuitResult:
     mask = (hsv[..., 1] > 90) & (hsv[..., 2] > 60)
     total_colored = int(mask.sum())
     if total_colored < 40:
+        # Dark feathers lose saturation after the 720p controller round trip (cap_048/071).
+        hue, saturation, value = cv2.split(hsv)
+        colored = (saturation >= 55) & (value >= 60)
+        green = colored & (hue >= 45) & (hue <= 90)
+        votes_green = np.count_nonzero(green)
+        if votes_green >= max(150, 0.8 * np.count_nonzero(colored)):
+            return SuitResult("F", votes_green / np.count_nonzero(colored))
         return SuitResult(suit="?", confidence=0.0)
 
     hue = hsv[..., 0][mask].astype(np.int32)  # OpenCV hue range: 0..179

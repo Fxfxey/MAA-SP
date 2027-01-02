@@ -14,7 +14,7 @@ from maa.custom_action import CustomAction
 from maa.pipeline import JOCR, JRecognitionType
 
 from agent.card_game.advise import SUPPORTED_STRATEGIES
-from agent.card_game.hand_advice import read_hand, suggest_base_play
+from agent.card_game.hand_advice import format_advice, read_hand
 from agent.card_game.runner import CardGameRunner, OcrFunc
 from agent.core.controller_io import ControlStopped, MaaControllerAdapter
 from agent.core.coords import LEGACY_BASE_SIZE, PIPELINE_BASE_SIZE, Rect, scale_rect
@@ -201,12 +201,11 @@ class CardAdviceAction(CustomAction):
                 adapter.save_debug_frame(frame, "redvine_advice_unknown")
                 logger.warning("未确认两帧手牌一致，停止算牌")
                 return CustomAction.RunResult(success=False)
-            play = suggest_base_play(cards)
-            positions = "、".join(str(position) for position in play.positions)
-            message = (
-                f"建议从左到右第 {positions} 张，{play.evaluation.hand_type}，"
-                f"基础估分 {play.evaluation.score:g}（不含局内加成）"
-            )
+            entry = context.get_node_data("CardAdviceEntry") or {}
+            report = context.get_node_data("__CardAdviceShow") or {}
+            display = entry.get("attach", {}).get("Display", "slot")
+            count = report.get("attach", {}).get("Count", 1)
+            message = format_advice(cards, display, count)
             override = {"__CardAdviceShow": {"focus": {"Node.Recognition.Succeeded": message}}}
             if not context.override_pipeline(override):
                 logger.error("算牌结果无法传给 MXU")

@@ -16,6 +16,7 @@ from maa.custom_recognition import CustomRecognition
 
 from agent.coffee.budget import integer_option
 from agent.coffee.claim_guard import ClaimGuard
+from agent.coffee.matcher import FAST_CUPS
 from agent.coffee.recovery import live_scene
 from agent.coffee.runner import CoffeeMode, CoffeeShopRunner
 from agent.coffee.schedule_ocr import make_balance_reader
@@ -66,10 +67,10 @@ def _parse_json_param(raw_param: object) -> dict[str, Any]:
 def _resolve_options(
     context: Context,
     argv: CustomAction.RunArg,
-) -> tuple[CoffeeMode, int | None, int, float]:
+) -> tuple[CoffeeMode, int | None, int, float, int]:
     params = _parse_json_param(getattr(argv, "custom_action_param", ""))
     attach: dict[str, Any] = {}
-    for name in (_ENTRY_NODE_NAME, "CoffeeShopInvokeAgent", "CoffeeShopInMenu"):
+    for name in (_ENTRY_NODE_NAME, "CoffeeShopInvokeAgent", "CoffeeShopInMenu", "CoffeeShopResume"):
         node = context.get_node_data(name)
         if isinstance(node, dict) and isinstance(node.get("attach"), dict):
             attach.update(node["attach"])
@@ -102,7 +103,12 @@ def _resolve_options(
     )
     stall_timeout_sec = 25.0 if raw_timeout is None else float(raw_timeout)
 
-    return (cast(CoffeeMode, mode_str), max_claims, reserve, stall_timeout_sec)
+    cups = integer_option(
+        params.get("FastCups", params.get("fast_cups", attach.get("FastCups", FAST_CUPS))),
+        "FastCups",
+        minimum=1,
+    )
+    return (cast(CoffeeMode, mode_str), max_claims, reserve, stall_timeout_sec, cups)
 
 
 @AgentServer.custom_action("CoffeeShopRunLoop")
@@ -126,7 +132,7 @@ class CoffeeShopRunLoopAction(CustomAction):
             return False
 
         try:
-            mode, max_claims, reserve, stall_timeout_sec = _resolve_options(context, argv)
+            mode, max_claims, reserve, stall_timeout_sec, cups = _resolve_options(context, argv)
             adapter = MaaControllerAdapter.from_tasker(tasker)
             runner = CoffeeShopRunner(
                 adapter,
@@ -134,6 +140,7 @@ class CoffeeShopRunLoopAction(CustomAction):
                 mode=mode,
                 max_claims=max_claims,
                 reserve=reserve,
+                fast_cups=cups,
                 read_balance=make_balance_reader(context) if mode == "fast" else None,
                 stall_timeout_sec=stall_timeout_sec,
                 claim_guard=ClaimGuard(Path(os.environ.get("PI_USER_DATA_DIR") or ".")),

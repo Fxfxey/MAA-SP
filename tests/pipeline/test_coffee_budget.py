@@ -70,7 +70,12 @@ def _replay() -> None:
     class Probe(CustomAction):
         def run(self, context, argv):
             read = make_balance_reader(context)
-            for name in ("CoffeeShopEntry", "CoffeeShopInvokeAgent", "CoffeeShopInMenu"):
+            for name in (
+                "CoffeeShopEntry",
+                "CoffeeShopInvokeAgent",
+                "CoffeeShopInMenu",
+                "CoffeeShopResume",
+            ):
                 configs.append(context.get_node_data(name)["attach"])
             for image, page in zip(images, ("menu", "menu", "reward"), strict=True):
                 reduced = cv2.resize(image, (1280, 720), interpolation=cv2.INTER_AREA)
@@ -101,13 +106,14 @@ def _replay() -> None:
         ("CoffeeShopMode", "DailyFast"),
         ("CoffeeShopClaimLimit", "Three"),
         ("CoffeeShopReserve", "Keep60"),
+        ("CoffeeShopFastCups", "Cups3"),
     ]:
         case = next(c for c in options[name]["cases"] if c["name"] == selected)
         override.update(case["pipeline_override"])
     override["CoffeeShopInvokeAgent"]["next"] = []
     job = tasker.post_task("CoffeeShopInvokeAgent", override).wait()
     assert job.succeeded
-    assert configs == [{"Mode": "fast"}, {"MaxClaims": 3}, {"Reserve": 60}]
+    assert configs == [{"Mode": "fast"}, {"MaxClaims": 3}, {"Reserve": 60}, {"FastCups": 3}]
     assert readings == [(300, 300), (13, 13), (0, 0)]
     assert not events
     assert "预留" in messages[0]

@@ -101,6 +101,14 @@ def _replay() -> None:
             assert any("1、2、3、4" in msg and "160" in msg for msg in messages), messages
             assert not controller.inputs
 
+            options = {
+                "CardAdviceEntry": {"attach": {"Display": "both"}},
+                "__CardAdviceShow": {"attach": {"Count": 3}},
+            }
+            assert tasker.post_task("CardAdviceEntry", options).wait().succeeded
+            assert "雪花K" in messages[-1] and messages[-1].count("备选") == 2
+            assert not controller.inputs
+
             controller.calls = 0
             controller.images = [load_capture(48), load_capture(47)]
             assert not tasker.post_task("CardAdviceEntry").wait().succeeded

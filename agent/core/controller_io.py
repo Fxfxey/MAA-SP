@@ -157,6 +157,10 @@ class MaaControllerAdapter:
         )
         self._send("点击", self._controller.post_click, pt.x, pt.y)
 
+    def turn_camera(self, dx: int) -> None:
+        """Apply one horizontal relative movement via Win32 Controller."""
+        self._send("调整视角", self._controller.post_relative_move, dx, 0)
+
     def middle_click_center(self) -> None:
         """Win32 contact 2 is the middle mouse button."""
         width, height = self._ctrl_size

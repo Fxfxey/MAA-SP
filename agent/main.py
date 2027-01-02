@@ -30,6 +30,7 @@ ALL_ACTION_MODULES: tuple[str, ...] = (
     "agent.lifecycle.actions",
     "agent.lifecycle.daily_status",
     "agent.lifecycle.training_combat",
+    "agent.lifecycle.training_run",
     "agent.coffee.action",
     "agent.card_game.action",
 )

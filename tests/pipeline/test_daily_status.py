@@ -23,7 +23,7 @@ def test_status_over_agent(tmp_path):
         pytest.skip("Local OCR required")
     shutil.copytree(ROOT / "assets/resource", tmp_path / "resource")
     copy_ocr_models(models, tmp_path)
-    subprocess.run([sys.executable, __file__], cwd=tmp_path, check=True, timeout=110)
+    subprocess.run([sys.executable, __file__], cwd=tmp_path, check=True, timeout=190)
 
 
 def replay():
@@ -46,6 +46,7 @@ def replay():
                 messages.append(detail.focus["Node.Recognition.Succeeded"])
 
     video = None
+    route = None
 
     class Replay(CustomController):
         def request_uuid(self):
@@ -55,6 +56,8 @@ def replay():
             return True
 
         def screencap(self):
+            if route is not None:
+                return route()
             if video is not None:
                 return next(video, frames[-1])
             return frames[min(len(events), len(frames) - 1)]
@@ -93,7 +96,12 @@ def replay():
     assert client.bind(resource)
     assert client.set_timeout(15000)
     home = (1145, 10, 70, 65)
-    env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTHONUTF8": "1"}
+    env = {
+        **os.environ,
+        "PI_USER_DATA_DIR": str(Path.cwd()),
+        "PYTHONPATH": str(ROOT),
+        "PYTHONUTF8": "1",
+    }
     with subprocess.Popen([sys.executable, "-m", "agent.main", client.identifier], env=env):
         try:
             assert client.connect()
@@ -107,7 +115,15 @@ def replay():
                     "64/240",
                 ),
                 ("TrainingEntry", [10, 14], [home], "82/240"),
+                ("DetectivePassRead", [2], [], "剩余额度 11000 点"),
+                ("DetectivePassRead", [3], [], "距升级还差 100 点"),
+                ("DetectivePassRead", [26], [], "剩余额度 12000 点"),
+                ("DetectivePassRead", [27], [], "剩余额度 11500 点"),
+                ("WeeklyRead", [93], [], "永恒与瞬息·三阶"),
+                ("WeeklyRead", [94], [], "告别与焚毁·三阶"),
             ]:
+                if entry == "WeeklyRead" and not (CAPTURES / f"cap_{ids[0]:03}.png").exists():
+                    continue
                 events.clear()
                 messages.clear()
                 frames.clear()
@@ -116,11 +132,19 @@ def replay():
                     frames.append(
                         cv2.resize(cv2.imdecode(data, 1), (1280, 720), interpolation=cv2.INTER_AREA)
                     )
-                job = tasker.post_task(entry, {"TrainingRead": {"attach": {"Reserve": 30}}}).wait()
+                overrides = {"TrainingRead": {"attach": {"Reserve": 30}}}
+                if entry == "TrainingEntry":
+                    overrides["TrainingEntry"] = {"attach": {"TrainingPlanRounds": 2}}
+                    overrides["TrainingReport"] = {"attach": {"TrainingPlanBudget": 90}}
+                job = tasker.post_task(entry, overrides).wait()
                 assert job.succeeded, (ids, events, [n.name for n in job.get().nodes])
                 assert len(messages) == 1 and expected in messages[0], messages
-                if entry == "TrainingEntry":
-                    assert "预留目标 30" in messages[0]
+                if entry == "DetectivePassRead":
+                    assert "侦探行令" in messages[0]
+                elif entry == "WeeklyRead":
+                    assert "剩余 3/3 次" in messages[0] and "预计可领 0 次" in messages[0]
+                elif entry == "TrainingEntry":
+                    assert "预留目标 30 点，预算 90 点，最多 2 场" in messages[0]
                 else:
                     assert "43" in messages[0] and "1770/5225" in messages[0]
                 for event, target in zip(events, targets, strict=True):
@@ -129,6 +153,19 @@ def replay():
                     else:
                         x, y, w, h = target
                         assert x <= event[0] < x + w and y <= event[1] < y + h, events
+            if (CAPTURES / "cap_092.png").exists():
+                events.clear()
+                messages.clear()
+                frames[:] = [
+                    cv2.resize(
+                        cv2.imread(str(CAPTURES / "cap_092.png")),
+                        (1280, 720),
+                        interpolation=cv2.INTER_AREA,
+                    )
+                ]
+                assert not tasker.post_task("WeeklyRead").wait().succeeded
+                assert not events and not messages
+
             recording = CAPTURES / "training_combat_2026-12-30.mp4"
             if recording.exists() and (CAPTURES / "cap_094.png").exists():
                 import json
@@ -213,6 +250,36 @@ def replay():
                     assert all(
                         point in ((640, 360), ord("Q"), ord("E"), ord("2")) for point in events[3:]
                     ), events
+                from training_route_replay import exercise_replay
+
+                frames[:] = [still("cap_092.png")]
+                video = iter(frames)
+                events.clear()
+                locked_tier = {"TrainingRunEntry": {"attach": {"RunTier": "Tier6"}}}
+                assert not tasker.post_task("TrainingRunEntry", locked_tier).wait().succeeded
+                assert not events
+                route = exercise_replay(still, samples, events)
+                events.clear()
+                job = tasker.post_task(
+                    "TrainingRunEntry", {"__RunClaim": {"attach": {"RunClaims": "Twice"}}}
+                ).wait()
+                assert job.succeeded, events
+                assert events.count((754, 509)) == 2, events
+                assert events.count((809, 659)) == 1, events
+                events.clear()
+                route = exercise_replay(still, samples, events, double_result=True)
+                assert (
+                    not tasker.post_task(
+                        "TrainingRunEntry", {"__RunClaim": {"attach": {"RunClaims": "Twice"}}}
+                    )
+                    .wait()
+                    .succeeded
+                )
+                assert events.count((754, 509)) == 1 and (809, 659) not in events
+                assert (Path.cwd() / "config/training-claim.pending").exists()
+                events.clear()
+                assert not tasker.post_task("TrainingRunEntry").wait().succeeded
+                assert not events
         finally:
             if client.connected:
                 client.disconnect()

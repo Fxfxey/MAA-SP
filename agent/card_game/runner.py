@@ -12,9 +12,17 @@ from pathlib import Path
 import numpy as np
 
 from agent.card_game.advise import PAIR_HAND_TYPES, MatchState, choose_turn_action
-from agent.card_game.market import ShopOffer, decide_shop_purchase
+from agent.card_game.market import (
+    MAX_VALID_PRICE,
+    ShopDecision,
+    ShopOffer,
+    decide_shop_purchase,
+    known_offer,
+)
 from agent.card_game.recog import recognize_hand_with_ocr
 from agent.card_game.scoring import BASE_HAND_SCORES, select_safe_settlement_action
+from agent.card_game.selection import select_cards
+from agent.card_game.shop_reading import read_clues, read_price
 from agent.core.controller_io import FrameController
 from agent.core.logging_utils import create_logger
 
@@ -169,7 +177,7 @@ class CardGameRunner:
         self, frame: np.ndarray, tag: str, reason: str, message: str, *, ok: bool = False
     ) -> CardRunResult:
         path = self._controller.save_debug_frame(frame, tag)
-        self._logger.warning("%s（已保存截图: %s）", message, path)
+        self._logger.warning("%s（已保存截图: %s）", message, path.name)
         return self._result(ok, reason, message, path)
 
     def _record_loss(self, frame: np.ndarray) -> CardRunResult | None:
@@ -301,41 +309,112 @@ class CardGameRunner:
             if not title:
                 continue
             desc = "".join(self._ocr_fn(frame, (x - 294, y - 150, x + 80, y - 42)))
-            price = _extract_int(self._ocr_fn(frame, (x - 60, y - 16, x + 30, y + 16)))
-            offers.append(ShopOffer(title, price if price is not None else 99, desc, idx, (x, y)))
+            price = read_price(self._ocr_fn(frame, (x - 60, y - 16, x + 30, y + 16)))
+            if price is None or not 1 <= price <= MAX_VALID_PRICE:
+                return []
+            offers.append(ShopOffer(title, price, desc, idx, (x, y)))
         return offers
 
     def _handle_shop(self, frame: np.ndarray, text: str) -> CardRunResult | None:
-        money = _extract_int(self._ocr_fn(frame, MONEY_ROI)) or 0
+        money = read_clues(self._ocr_fn(frame, MONEY_ROI))
+        if money is None:
+            return self._stop_with_frame(
+                frame, "card_shop_balance", "shop_balance_unknown", "商店线索余额不明确，已停止"
+            )
         count_match = re.search(r"知情者(\d+)/(\d+)", text)
         if count_match:
-            self._state.max_slots = int(count_match.group(2))
+            occupied, capacity = map(int, count_match.groups())
+            if (
+                occupied != len(self._state.knowers)
+                or not 0 <= occupied <= capacity
+                or capacity == 0
+            ):
+                return self._stop_with_frame(
+                    frame,
+                    "card_shop_slots",
+                    "shop_slots_unknown",
+                    "知情者数量与记录不一致，停止操作",
+                )
+            self._state.max_slots = capacity
+        offers = self._read_shop_offers(frame)
+        if not offers or any(not known_offer(item.name) for item in offers):
+            return self._stop_with_frame(
+                frame, "card_shop_price", "shop_price_unknown", "商店商品或标价不明确，停止操作"
+            )
         decision = decide_shop_purchase(
-            self._read_shop_offers(frame),
+            offers,
             money,
             self._state,
             strategy=self._strategy,
             reroll_count=self._shop_rerolls,
             count_known=count_match is not None,
         )
-        if decision.action == "buy" and decision.offer is not None:
-            self._controller.click_1080p(*decision.offer.position)
-            if decision.knower_state is not None:
-                self._state.knowers.append(decision.knower_state)
-            elif decision.lager_upgrade is not None:
-                ht, add_b, add_r = decision.lager_upgrade
-                cur_b, cur_r = self._state.levels.get(ht, BASE_HAND_SCORES[ht])
-                self._state.levels[ht] = (cur_b + add_b, cur_r + add_r)
-            self._unrecognized_streak = 0
-            self._last_progress = self._monotonic()
-            self._logger.info("商店购入: %s（%s）", decision.offer.name, decision.reason)
-        elif decision.action == "reroll" and "更换" in text:
-            self._shop_rerolls += 1
-            self._click_btn("更换")
-        else:
+        buying = decision.action == "buy" and decision.offer is not None
+        refreshing = decision.action == "reroll" and "更换" in text
+        if not buying and not refreshing:
             self._shop_rerolls = 0
             self._click_btn("下一回合")
-        return None
+            return None
+
+        frame = self._controller.screencap_1080p()
+        current = _compact_ocr(self._ocr_fn(frame, FULL_SCREEN_ROI))
+        if any(word in current for word in STAMINA_POPUP_KEYWORDS):
+            return self._handle_stamina_popup(frame, current)
+        if (
+            "桌边服务" not in current
+            or "下一回合" not in current
+            or (refreshing and "更换" not in current)
+            or (count_match and count_match.group(0) not in current)
+            or read_clues(self._ocr_fn(frame, MONEY_ROI)) != money
+            or self._read_shop_offers(frame) != offers
+        ):
+            return self._stop_with_frame(
+                frame, "card_shop_changed", "shop_changed", "购买前商店内容变化，已停止"
+            )
+        offer = decision.offer
+        if buying:
+            self._controller.click_1080p(*offer.position)
+        else:
+            self._click_btn("更换")
+        deadline = self._monotonic() + 4
+        previous = None
+        while self._monotonic() < deadline:
+            frame = self._controller.screencap_1080p()
+            receipt = _compact_ocr(self._ocr_fn(frame, FULL_SCREEN_ROI))
+            if any(word in receipt for word in STAMINA_POPUP_KEYWORDS):
+                return self._handle_stamina_popup(frame, receipt)
+            if "桌边服务" not in receipt or "下一回合" not in receipt:
+                break
+            balance = read_clues(self._ocr_fn(frame, MONEY_ROI))
+            if balance is None or balance > money:
+                break
+            if balance < money:
+                if buying and balance != money - offer.price:
+                    break
+                if previous == balance:
+                    if buying:
+                        self._record_purchase(decision)
+                        return None
+                    updated = self._read_shop_offers(frame)
+                    if updated and updated != offers:
+                        self._shop_rerolls += 1
+                        return None
+            previous = balance
+            self._sleep(0.1)
+        return self._stop_with_frame(
+            frame, "card_shop_receipt", "shop_unconfirmed", "商店扣费或刷新未确认，停止操作"
+        )
+
+    def _record_purchase(self, decision: ShopDecision) -> None:
+        if decision.knower_state is not None:
+            self._state.knowers.append(decision.knower_state)
+        elif decision.lager_upgrade is not None:
+            ht, add_b, add_r = decision.lager_upgrade
+            cur_b, cur_r = self._state.levels.get(ht, BASE_HAND_SCORES[ht])
+            self._state.levels[ht] = (cur_b + add_b, cur_r + add_r)
+        self._unrecognized_streak = 0
+        self._last_progress = self._monotonic()
+        self._logger.info("商店购入: %s（%s）", decision.offer.name, decision.reason)
 
     def _handle_match_turn(self, frame: np.ndarray, text: str) -> CardRunResult | None:
         if m := re.search(r"回合(\d+)/(\d+)", text):
@@ -373,12 +452,73 @@ class CardGameRunner:
             )
 
         decision = choose_turn_action(cards, self._state, strategy=self._strategy)
-        for pos in decision.positions:
-            slot = recognized[pos - 1].slot
-            self._controller.click_1080p(slot.center_x, slot.center_y)
+        controls = text
+
+        def table_visible(image):
+            nonlocal controls
+            controls = _compact_ocr(self._ocr_fn(image, FULL_SCREEN_ROI))
+            return (
+                "出牌" in controls
+                and "弃牌" in controls
+                and not any(
+                    word in controls for word in (*STAMINA_POPUP_KEYWORDS, "暂停", "确认", "取消")
+                )
+            )
+
+        if (
+            any(word in text for word in ("暂停", "确认", "取消"))
+            or "出牌" not in text
+            or "弃牌" not in text
+        ):
+            return self._stop_with_frame(
+                frame, "card_controls", "controls_unconfirmed", "未确认牌桌操作按钮，停止操作"
+            )
+        verified, latest = select_cards(
+            self._controller,
+            self._ocr_fn,
+            recognized,
+            decision.positions,
+            frame,
+            self._monotonic,
+            self._sleep,
+            table_visible,
+        )
+        if any(word in controls for word in STAMINA_POPUP_KEYWORDS):
+            return self._handle_stamina_popup(latest, controls)
+        if not verified:
+            return self._stop_with_frame(
+                latest, "card_selection", "selection_unconfirmed", "手牌或抬起位置未确认，停止操作"
+            )
+        button = "出牌" if decision.kind == "play" else "弃牌"
+        count_pattern = re.compile(button + r"[（(]?([0-9]{1,2})(?![0-9])")
+        count = count_pattern.search(controls)
+        before = self._state.plays_left if decision.kind == "play" else self._state.discards_left
+        if not count or int(count[1]) != before or before <= 0:
+            return self._stop_with_frame(
+                latest, "card_count", "controls_unconfirmed", "出牌或弃牌次数不一致，已停止"
+            )
+        self._click_btn(button)
+        deadline = self._monotonic() + 5
+        while self._monotonic() < deadline:
+            latest = self._controller.screencap_1080p()
+            visible = table_visible(latest)
+            if any(word in controls for word in STAMINA_POPUP_KEYWORDS):
+                return self._handle_stamina_popup(latest, controls)
+            if ("胜利奖励" in controls and "秘密线索" in controls) or "竞秘失败" in controls:
+                break
+            after = count_pattern.search(controls)
+            if visible and after and int(after[1]) == before - 1:
+                break
+            self._sleep(0.1)
+        else:
+            return self._stop_with_frame(
+                latest,
+                "card_turn_receipt",
+                "turn_unconfirmed",
+                button + "后未确认次数减少或胜负，停止操作",
+            )
 
         if decision.kind == "play":
-            self._click_btn("出牌")
             self._state.plays_left = max(0, self._state.plays_left - 1)
             if decision.hand_type:
                 self._state.played_counts[decision.hand_type] = (
@@ -394,7 +534,6 @@ class CardGameRunner:
                 ):
                     k.red += 4
         else:
-            self._click_btn("弃牌")
             self._state.discards_left = max(0, self._state.discards_left - 1)
 
         self._state.seen_cards.extend(cards[pos - 1].code for pos in decision.positions)

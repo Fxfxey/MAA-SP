@@ -1,3 +1,5 @@
+# SilverRoutine, MIT, Copyright (c) 2026 SVHP contributors. See THIRD_PARTY_LICENSES.md.
+# Adapted 2027-01-01 from solver.py: format recommendations for MXU.
 """Read a Redvine hand and estimate its highest base-score play."""
 
 from __future__ import annotations
@@ -5,13 +7,10 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 
-import cv2
 import numpy as np
 
 from agent.card_game.recog import (
-    CardSlot,
-    classify_suit_patch,
-    crop_suit_region,
+    classify_card_suit,
     detect_card_slots,
 )
 from agent.card_game.scoring import RANKS, SUITS, Card, PlayRecommendation, solve_best_plays
@@ -27,20 +26,6 @@ _HAND_COUNT = (914, 982, 1005, 1025)
 def _text(ocr: TextReader, frame: np.ndarray, box: tuple[int, int, int, int]) -> str:
     parts = ocr(frame, box)
     return re.sub(r"\s+", "", parts[0]) if len(parts) == 1 else ""
-
-
-def _suit(frame: np.ndarray, slot: CardSlot) -> str:
-    patch = crop_suit_region(frame, slot.left, slot.top)
-    result = classify_suit_patch(patch)
-    if result.suit in SUITS and result.confidence >= 0.8:
-        return result.suit
-    # The dark green feather cards in cap_048 survive scaling with lower saturation.
-    hue, saturation, value = cv2.split(cv2.cvtColor(patch, cv2.COLOR_BGR2HSV))
-    colored = (saturation >= 55) & (value >= 60)
-    green = colored & (hue >= 45) & (hue <= 90)
-    if np.count_nonzero(green) >= max(150, 0.8 * np.count_nonzero(colored)):
-        return "F"
-    return "?"
 
 
 def read_hand(frame: np.ndarray, ocr: TextReader) -> tuple[Card, ...] | None:
@@ -63,7 +48,8 @@ def read_hand(frame: np.ndarray, ocr: TextReader) -> tuple[Card, ...] | None:
         rank_box = (slot.left + 4, slot.top + 3, slot.left + 43, slot.top + 37)
         rank = _text(ocr, frame, rank_box).upper()
         rank = "T" if rank == "10" else rank
-        suit = _suit(frame, slot)
+        symbol = classify_card_suit(frame, slot.left, slot.top)
+        suit = symbol.suit if symbol.confidence >= 0.8 else "?"
         if len(rank) != 1 or rank not in RANKS or suit not in SUITS:
             return None
         cards.append(Card(rank, suit))
@@ -75,3 +61,35 @@ def read_hand(frame: np.ndarray, ocr: TextReader) -> tuple[Card, ...] | None:
 def suggest_base_play(cards: Sequence[Card]) -> PlayRecommendation:
     """Rank card combinations at level-one values without game modifiers."""
     return solve_best_plays(cards, top_k=1)[0]
+
+
+def format_advice(cards: Sequence[Card], display: str, count: int) -> str:
+    """Show the highest-scoring play for each distinct hand type."""
+    if display not in ("slot", "card", "rank", "both") or count not in (1, 3):
+        raise ValueError("算牌显示选项无效")
+    suits = {"M": "月牙", "R": "蔷薇", "S": "雪花", "F": "羽毛"}
+    lines = []
+    seen = set()
+    for play in solve_best_plays(cards):
+        evaluation = play.evaluation
+        if evaluation.hand_type in seen:
+            continue
+        seen.add(evaluation.hand_type)
+        slots = "、".join(map(str, play.positions))
+        targets = []
+        if display in ("slot", "both"):
+            targets.append(f"从左到右第 {slots} 张")
+        if display != "slot":
+            labels = []
+            for card in play.played_cards:
+                rank = "10" if card.rank == "T" else card.rank
+                labels.append(rank if display == "rank" else suits[card.suit] + rank)
+            targets.append(" ".join(labels))
+        label = "建议" if not lines else "备选"
+        lines.append(
+            f"{label} {' '.join(targets)}，{evaluation.hand_type}，基础估分 {evaluation.score:g}"
+            f"（传闻 {evaluation.rumor} × 可信度 {evaluation.credibility:g}）"
+        )
+        if len(lines) == count:
+            break
+    return "\n".join(lines) + "（不含局内加成）"

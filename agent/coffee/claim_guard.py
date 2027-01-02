@@ -1,4 +1,4 @@
-"""Keep an unresolved coffee claim from being sent again after a task restart."""
+"""Keep an unresolved claim from being sent again after a task restart."""
 
 import os
 from collections.abc import Iterator
@@ -21,8 +21,9 @@ def _lock(stream: BinaryIO) -> None:
 
 
 class ClaimGuard:
-    def __init__(self, data_dir: Path) -> None:
-        self._path = data_dir / "config" / "coffee-claim.pending"
+    def __init__(self, data_dir: Path, *, training: bool = False) -> None:
+        filename = "training-claim.pending" if training else "coffee-claim.pending"
+        self._path = data_dir / "config" / filename
 
     @contextmanager
     def session(self) -> Iterator[None]:
@@ -31,13 +32,13 @@ class ClaimGuard:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             stream = self._path.with_suffix(".lock").open("a+b")
         except OSError as exc:
-            raise ControlStopped("无法打开咖啡任务锁，已停止") from exc
+            raise ControlStopped("无法打开任务锁，已停止") from exc
         with stream:
             try:
                 stream.seek(0)
                 _lock(stream)
             except OSError as exc:
-                raise ControlStopped("无法锁定咖啡任务数据，可能已有任务在运行") from exc
+                raise ControlStopped("无法锁定任务数据，可能已有任务在运行") from exc
             yield
 
     def pending(self) -> bool:
@@ -46,7 +47,7 @@ class ClaimGuard:
         except FileNotFoundError:
             return False
         except OSError as exc:
-            raise ControlStopped("无法读取咖啡领奖记录，已停止") from exc
+            raise ControlStopped("无法读取领奖记录，已停止") from exc
         return True
 
     def submit(self) -> None:
@@ -55,12 +56,12 @@ class ClaimGuard:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             self._path.touch(exist_ok=False)
         except FileExistsError as exc:
-            raise ControlStopped("已有待确认的咖啡领奖，未重复提交") from exc
+            raise ControlStopped("已有待确认的领奖，未重复提交") from exc
         except OSError as exc:
-            raise ControlStopped("无法保存咖啡领奖记录，未发送领取操作") from exc
+            raise ControlStopped("无法保存领奖记录，未发送领取操作") from exc
 
     def clear(self) -> None:
         try:
             self._path.unlink(missing_ok=True)
         except OSError as exc:
-            raise ControlStopped("无法关闭咖啡领奖记录，已停止") from exc
+            raise ControlStopped("无法关闭领奖记录，已停止") from exc

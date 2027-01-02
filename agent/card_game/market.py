@@ -457,3 +457,12 @@ def decide_shop_purchase(
         action="leave",
         reason="当前无可购目标商品，保留线索并进入下一回合",
     )
+
+
+def known_offer(name: str) -> bool:
+    return (
+        name in KNOWER_WEIGHTS
+        or name in LAGER_UPGRADES
+        or name in SUIT_CONVERT_SEALS
+        or get_card_meta(name) is not None
+    )

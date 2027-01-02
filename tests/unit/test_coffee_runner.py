@@ -292,8 +292,9 @@ def test_stall_unrecognized_frame_saves_debug_png_and_stops(tmp_path: Path) -> N
     assert "超时" in summary.stop_reason
 
 
-def test_fast_mode_state_transition_make_cups_quit_claim_retry(tmp_path: Path) -> None:
-    """Verify full fast cycle: menu -> 5 cups -> ESC quit -> claim -> retry -> red stop."""
+@pytest.mark.parametrize("cups", [1, 3, FAST_CUPS, 15])
+def test_fast_mode_state_transition_make_cups_quit_claim_retry(tmp_path: Path, cups: int) -> None:
+    """Verify fast cycle: menu -> cups -> ESC quit -> claim -> retry -> red stop."""
     sim: dict[str, Any] = {
         "screen": "menu",
         "highlighted": None,
@@ -336,7 +337,7 @@ def test_fast_mode_state_transition_make_cups_quit_claim_retry(tmp_path: Path) -
             sim["screen"] = "claim3_red"
 
     def on_key(vk: int) -> None:
-        if vk == VK_ESCAPE and sim["screen"] == "play" and sim["cups_done"] >= FAST_CUPS:
+        if vk == VK_ESCAPE and sim["screen"] == "play" and sim["cups_done"] == cups:
             sim["screen"] = "paused"
 
     def provider(_: FakeFrameController) -> np.ndarray:
@@ -363,6 +364,7 @@ def test_fast_mode_state_transition_make_cups_quit_claim_retry(tmp_path: Path) -
         sleep_fn=clock.sleep,
         monotonic_fn=clock.monotonic,
         read_balance=lambda frame, page: 40,
+        fast_cups=cups,
     ).run()
 
     assert summary.mode == "fast"
@@ -512,3 +514,13 @@ def test_custom_action_reads_mode_and_validates_handles(
         action.run(ctx, SimpleNamespace(custom_action_param='{"Mode": "invalid"}'))  # type: ignore[arg-type]
         is False
     )
+
+
+def test_reset_does_not_complete_a_submitted_cup(tmp_path):
+    clock = FakeClock()
+    ctrl = FakeFrameController(lambda _: _blank(), tmp_path)
+    runner = CoffeeShopRunner(ctrl, fast_cups=1, sleep_fn=clock.sleep, monotonic_fn=clock.monotonic)
+    st = _State(stage="play", submitted_step=1)
+    runner._step_play(_paste(_blank(), "reset"), st)
+    runner._step_play(_make_play_frame(0, 0, selected=False), st)
+    assert st.cups == 0 and not st.quitting

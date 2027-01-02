@@ -38,6 +38,7 @@ class CoffeeShopRunner:
         mode: CoffeeMode = "fast",
         max_claims: int | None = None,
         reserve: int = 0,
+        fast_cups: int = m.FAST_CUPS,
         read_balance: BalanceReader | None = None,
         stall_timeout_sec: float = 25.0,
         sleep_fn: Callable[[float], None] = time.sleep,
@@ -50,6 +51,9 @@ class CoffeeShopRunner:
             raise ValueError("仅速刷模式支持预留空闲行程")
         if not isfinite(stall_timeout_sec) or stall_timeout_sec <= 0:
             raise ValueError(f"stall_timeout_sec 必须大于 0，实际为 {stall_timeout_sec}")
+        if type(fast_cups) is not int or not 1 <= fast_cups <= 15:
+            raise ValueError("速刷杯数须为 1 到 15 的整数")
+        self._fast_cups = fast_cups
         self._ctrl = controller
         self._mode: CoffeeMode = mode
         self._budget = CoffeeBudget(max_claims, reserve)
@@ -465,6 +469,7 @@ class CoffeeShopRunner:
             if st.reset_sent:
                 return True
             st.reset_sent = True
+            st.submitted_step = None
             st.pending_tile = None
             st.planned.clear()
             self._tap(_XY["reset_ok"], 0.7, st)
@@ -484,8 +489,11 @@ class CoffeeShopRunner:
         st.reset_sent = False
         if step == st.submitted_step:
             return True
+        if st.submitted_step == 1 and step == 0:
+            st.cups += 1
+            self._log.info("已进入下一杯，本轮累计制作 %d 杯", st.cups)
         st.submitted_step = None
-        if self._mode == "fast" and not st.adopted_round and st.cups >= m.FAST_CUPS:
+        if self._mode == "fast" and not st.adopted_round and st.cups >= self._fast_cups:
             st.quitting = True
             return True
 
@@ -517,9 +525,6 @@ class CoffeeShopRunner:
             st.submitted_step = step
             st.resets = 0
             st.planned.clear()
-            if step == 1:
-                st.cups += 1
-                self._log.info("完成第 %d 杯制作", st.cups)
             delay = 0.36 if step == 0 else (0.44 if (st.target or 0) >= 4 else 1.5)
             self._tap(_XY["next"], delay, st)
         return True

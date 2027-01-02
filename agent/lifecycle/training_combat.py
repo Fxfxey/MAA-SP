@@ -64,6 +64,78 @@ def option(context, node, name, default):
     return data.get("attach", {}).get(name, default)
 
 
+def fight(context, adapter, combat, log):
+    """Run within the caller's controller lifetime, including after settlement."""
+    tasker = context.tasker
+    deadline = time.monotonic() + 180
+    last_active = time.monotonic()
+    engaged = False
+    total = None
+    completed = False
+    timer = None
+    while time.monotonic() < min(deadline, last_active + 8):
+        captured = time.monotonic()
+        frame = adapter.screencap_1080p()
+        image = cv2.resize(frame, (1280, 720), interpolation=cv2.INTER_AREA)
+        observation = observe_battle(context, image)
+        now = time.monotonic()
+        if tasker.stopping or now >= min(deadline, last_active + 8):
+            break
+        if observation.phase in (BattlePhase.CANCELLED, BattlePhase.LOST):
+            break
+        if observation.phase is BattlePhase.UNKNOWN or now - captured > 0.8:
+            combat.interrupt()
+            if completed:
+                break
+            adapter.sleep(0.08)
+            continue
+        if total is None:
+            total = observation.progress[1]
+        if observation.progress[1] != total:
+            break
+        if observation.phase is BattlePhase.WON:
+            if not engaged:
+                break
+            if completed:
+                log.info("历练目标已完成，停止出招")
+                return True
+            completed = True
+            combat.interrupt()
+            continue
+        if completed:
+            break
+        # A frozen timer cannot authorise another input.
+        digits = image[111:126, 622:678]
+        if timer is not None and cv2.absdiff(digits, timer).mean() < 1:
+            combat.interrupt()
+            adapter.sleep(0.04)
+            continue
+        timer = digits.copy()
+        last_active = now
+        action = combat.observe(observation)
+        if action is BattleAction.STOP:
+            break
+        if action is BattleAction.WAIT:
+            continue
+        if action is BattleAction.SWITCH:
+            adapter.click_key(ord(str(combat.slot)))
+        elif action is BattleAction.LOCK:
+            adapter.middle_click_center()
+        elif action is BattleAction.ULTIMATE:
+            adapter.click_key(ord("Q"))
+        elif action is BattleAction.SKILL:
+            adapter.click_key(ord("E"))
+        elif action is BattleAction.ATTACK:
+            adapter.click_1080p(960, 540)
+        else:
+            break
+        engaged = True
+        if action is not BattleAction.ATTACK:
+            combat.interrupt()
+        adapter.sleep(0.10)
+    return False
+
+
 @AgentServer.custom_action("RunTrainingCombat")
 class RunTrainingCombat(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
@@ -105,72 +177,9 @@ class RunTrainingCombat(CustomAction):
                     raise ValueError("入场界面已变化")
                 adapter.click_1080p(1668, 987)
             log.info("等待限时历练，策略=%s，开场锁敌=%s", mode, lock)
-            deadline = time.monotonic() + 180
-            last_active = time.monotonic()
-            engaged = False
-            total = None
-            completed = False
-            timer = None
-            while time.monotonic() < min(deadline, last_active + 8):
-                captured = time.monotonic()
-                frame = adapter.screencap_1080p()
-                image = cv2.resize(frame, (1280, 720), interpolation=cv2.INTER_AREA)
-                observation = observe_battle(context, image)
-                now = time.monotonic()
-                if tasker.stopping or now >= min(deadline, last_active + 8):
-                    break
-                if observation.phase in (BattlePhase.CANCELLED, BattlePhase.LOST):
-                    break
-                if observation.phase is BattlePhase.UNKNOWN or now - captured > 0.8:
-                    combat.interrupt()
-                    if completed:
-                        break
-                    adapter.sleep(0.08)
-                    continue
-                if total is None:
-                    total = observation.progress[1]
-                if observation.progress[1] != total:
-                    break
-                if observation.phase is BattlePhase.WON:
-                    if not engaged:
-                        break
-                    if completed:
-                        log.info("历练目标已完成，停止出招")
-                        return True
-                    completed = True
-                    combat.interrupt()
-                    continue
-                if completed:
-                    break
-                # A frozen timer cannot authorise another input.
-                digits = image[111:126, 622:678]
-                if timer is not None and cv2.absdiff(digits, timer).mean() < 1:
-                    combat.interrupt()
-                    adapter.sleep(0.04)
-                    continue
-                timer = digits.copy()
-                last_active = now
-                action = combat.observe(observation)
-                if action is BattleAction.STOP:
-                    break
-                if action is BattleAction.WAIT:
-                    continue
-                if action is BattleAction.SWITCH:
-                    adapter.click_key(ord(str(combat.slot)))
-                elif action is BattleAction.LOCK:
-                    adapter.middle_click_center()
-                elif action is BattleAction.ULTIMATE:
-                    adapter.click_key(ord("Q"))
-                elif action is BattleAction.SKILL:
-                    adapter.click_key(ord("E"))
-                elif action is BattleAction.ATTACK:
-                    adapter.click_1080p(960, 540)
-                else:
-                    break
-                engaged = True
-                if action is not BattleAction.ATTACK:
-                    combat.interrupt()
-                adapter.sleep(0.10)
+            if fight(context, adapter, combat, log):
+                return True
+            frame = adapter.screencap_1080p()
             log.warning("历练战斗画面未确认或观察超时，已停止")
         except ControlStopped:
             log.warning("历练战斗已停止，控制器取消或操作失败")
