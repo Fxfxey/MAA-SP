@@ -173,15 +173,16 @@
             "type": "TemplateMatch",
             "param": {
                 "template": [
-                    "common/home_btn.png"
+                    "common/home_btn_mask.png"
                 ],
                 "roi": [
-                    1145,
-                    10,
-                    70,
-                    65
+                    1130,
+                    8,
+                    90,
+                    75
                 ],
-                "threshold": 0.85
+                "threshold": 0.78,
+                "green_mask": true
             }
         },
         "action": {
@@ -198,15 +199,17 @@
             "type": "TemplateMatch",
             "param": {
                 "template": [
-                    "common/close_btn.png"
+                    "common/close_btn_mask.png",
+                    "common/close_popup_mask.png"
                 ],
                 "roi": [
-                    1195,
-                    10,
-                    75,
-                    65
+                    700,
+                    8,
+                    575,
+                    280
                 ],
-                "threshold": 0.85
+                "threshold": 0.78,
+                "green_mask": true
             }
         },
         "action": {
@@ -223,14 +226,16 @@
             "type": "TemplateMatch",
             "param": {
                 "template": [
-                    "common/home_btn.png"
+                    "common/home_btn_mask.png"
                 ],
                 "roi": [
-                    1145,
-                    10,
-                    70,
-                    65
-                ]
+                    1130,
+                    8,
+                    90,
+                    75
+                ],
+                "threshold": 0.78,
+                "green_mask": true
             }
         },
         "action": {
